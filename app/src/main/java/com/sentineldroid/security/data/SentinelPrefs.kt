@@ -15,6 +15,14 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_VT_API_KEY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_VT_API_KEY, value.trim()).apply()
 
+    var feedLastUpdated: String
+        get() = prefs.getString(KEY_FEED_UPDATED, "Chưa cập nhật") ?: "Chưa cập nhật"
+        set(value) = prefs.edit().putString(KEY_FEED_UPDATED, value).apply()
+
+    var feedDomainCount: Int
+        get() = prefs.getInt(KEY_FEED_COUNT, 0)
+        set(value) = prefs.edit().putInt(KEY_FEED_COUNT, value).apply()
+
     fun getCustomBlockedDomains(): Set<String> {
         return prefs.getStringSet(KEY_CUSTOM_BLOCKS, emptySet())
             ?.map { it.lowercase().trim() }
@@ -44,7 +52,9 @@ class SentinelPrefs(context: Context) {
         private const val KEY_UPSTREAM_DNS = "upstream_dns"
         private const val KEY_VT_API_KEY = "vt_api_key"
         private const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
-        const val DEFAULT_DNS = "9.9.9.9" // Quad9 malware-blocking DNS
+        private const val KEY_FEED_UPDATED = "feed_last_updated"
+        private const val KEY_FEED_COUNT = "feed_domain_count"
+        const val DEFAULT_DNS = "9.9.9.9"
 
         val DNS_PRESETS = listOf(
             "9.9.9.9" to "Quad9 (Chặn mã độc)",

@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -23,11 +24,15 @@ import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.ui.MainScreen
 import com.sentineldroid.security.ui.theme.SentinelTheme
+import com.sentineldroid.security.vpn.BlocklistUpdater
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.SentinelVpnService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: SentinelPrefs
@@ -38,6 +43,11 @@ class MainActivity : ComponentActivity() {
     private var fileScanResult by mutableStateOf<FileScanResult?>(null)
     private var isScanningFile by mutableStateOf(false)
     private var isCheckingVt by mutableStateOf(false)
+
+    private var feedDomainCount by mutableIntStateOf(0)
+    private var feedLastUpdated by mutableStateOf("Chưa cập nhật")
+    private var isUpdatingFeeds by mutableStateOf(false)
+    private var feedStatusMsg by mutableStateOf<String?>(null)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -69,9 +79,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = SentinelPrefs(this)
+        feedDomainCount = prefs.feedDomainCount
+        feedLastUpdated = prefs.feedLastUpdated
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        // Load cached threat feed domains into memory
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                BlocklistUpdater.loadCachedDomains(this@MainActivity)
+            }
+            if (loaded > 0) {
+                feedDomainCount = loaded
+                prefs.feedDomainCount = loaded
+            }
         }
 
         refreshAll()
@@ -87,9 +110,14 @@ class MainActivity : ComponentActivity() {
                     fileScanResult = fileScanResult,
                     isScanningFile = isScanningFile,
                     isCheckingVt = isCheckingVt,
+                    feedDomainCount = feedDomainCount,
+                    feedLastUpdated = feedLastUpdated,
+                    isUpdatingFeeds = isUpdatingFeeds,
+                    feedStatusMsg = feedStatusMsg,
                     prefs = prefs,
                     onToggleVpn = { toggleVpn() },
                     onRefreshAll = { refreshAll() },
+                    onUpdateFeeds = { updateThreatFeeds() },
                     onPickFile = { filePickerLauncher.launch(arrayOf("*/*")) },
                     onCheckVirusTotal = { checkVirusTotal() }
                 )
@@ -133,6 +161,26 @@ class MainActivity : ComponentActivity() {
             }
             auditedApps = apps
             isAuditingApps = false
+        }
+    }
+
+    private fun updateThreatFeeds() {
+        if (isUpdatingFeeds) return
+        isUpdatingFeeds = true
+        feedStatusMsg = "Đang tải URLhaus, Phishing Army, StevenBlack..."
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                BlocklistUpdater.downloadAndInstall(this@MainActivity)
+            }
+            feedDomainCount = result.domainCount
+            feedStatusMsg = result.message
+            if (result.success) {
+                val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+                feedLastUpdated = stamp
+                prefs.feedLastUpdated = stamp
+                prefs.feedDomainCount = result.domainCount
+            }
+            isUpdatingFeeds = false
         }
     }
 

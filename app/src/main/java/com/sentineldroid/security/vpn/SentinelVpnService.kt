@@ -34,6 +34,12 @@ class SentinelVpnService : VpnService() {
         super.onCreate()
         prefs = SentinelPrefs(this)
         createNotificationChannel()
+        // Ensure cached live threat feeds are loaded even if service starts standalone
+        scope.launch {
+            if (ThreatBlocklist.externalDomainCount() == 0) {
+                BlocklistUpdater.loadCachedDomains(applicationContext)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -62,7 +68,6 @@ class SentinelVpnService : VpnService() {
             .addDnsServer(VPN_DNS_SERVER)
             .addRoute(VPN_DNS_SERVER, 32)
 
-        // Exclude our own app so upstream DNS sockets never loop
         try {
             builder.addDisallowedApplication(packageName)
         } catch (_: Exception) {
@@ -107,7 +112,6 @@ class SentinelVpnService : VpnService() {
                             output.flush()
                         }
                     } else {
-                        // Forward allowed DNS query asynchronously over protected UDP socket
                         val currentUpstream = prefs.upstreamDns
                         launch(Dispatchers.IO) {
                             val response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)

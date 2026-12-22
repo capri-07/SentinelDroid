@@ -32,17 +32,35 @@ data class FileScanResult(
 
 object ApkFileScanner {
     private val suspiciousAssetExt = listOf(".sh", ".elf", ".jar", ".dex", ".apk", ".bin")
+
+    // Expanded YARA-style static IOC rules grouped by threat behavior
     private val iocSignatures = listOf(
-        "DexClassLoader" to "Nạp code động (DexClassLoader)",
-        "PathClassLoader" to "Nạp thư viện động (PathClassLoader)",
-        "Runtime.getRuntime" to "Gọi lệnh shell hệ thống",
-        "su -c" to "Thử leo quyền root (su -c)",
-        "api.telegram.org/bot" to "Dấu hiệu tuồn dữ liệu qua Telegram Bot",
-        "discord.com/api/webhooks" to "Dấu hiệu tuồn dữ liệu qua Discord Webhook",
-        "AccessibilityService" to "Tham chiếu dịch vụ Trợ năng (Accessibility)",
-        "DeviceAdminReceiver" to "Tham chiếu quyền Quản trị thiết bị",
-        "getDeviceId" to "Thu thập IMEI/Device ID",
-        "sendTextMessage" to "Gửi SMS ngầm"
+        // Dynamic code loading / evasion
+        "DexClassLoader" to "[Evasion] Nạp code động (DexClassLoader)",
+        "InMemoryDexClassLoader" to "[Evasion] Nạp mã độc trực tiếp trên RAM (InMemoryDexClassLoader)",
+        "PathClassLoader" to "[Evasion] Nạp thư viện động (PathClassLoader)",
+        "Base64.decode" to "[Evasion] Giải mã chuỗi ẩn Base64",
+        // C2 & data exfiltration channels
+        "api.telegram.org/bot" to "[Exfil] Tuồn dữ liệu qua Telegram Bot",
+        "discord.com/api/webhooks" to "[Exfil] Tuồn dữ liệu qua Discord Webhook",
+        "ngrok.io" to "[C2] Đường hầm điều khiển ngrok.io",
+        "trycloudflare.com" to "[C2] Đường hầm động trycloudflare.com",
+        "webhook.site" to "[Exfil] Gửi dữ liệu về webhook.site",
+        "pastebin.com/raw" to "[C2] Tải cấu hình/payload từ pastebin raw",
+        "paste.ee" to "[C2] Tải payload từ paste.ee",
+        // Shell & root privilege escalation
+        "Runtime.getRuntime" to "[Shell] Gọi lệnh hệ thống (Runtime.exec)",
+        "su -c" to "[Root] Thử chạy lệnh với quyền root (su -c)",
+        "/system/bin/su" to "[Root] Tham chiếu binary su",
+        "chmod 777" to "[Shell] Mở quyền thực thi toàn phần (chmod 777)",
+        "magisk" to "[Root] Tham chiếu công cụ Magisk",
+        // Surveillance, SMS & banking trojan abuse
+        "AccessibilityService" to "[Trojan] Tham chiếu dịch vụ Trợ năng (Accessibility)",
+        "DeviceAdminReceiver" to "[Trojan] Tham chiếu quyền Quản trị thiết bị",
+        "MediaProjection" to "[Spyware] Ghi hình/chụp màn hình (MediaProjection)",
+        "getDeviceId" to "[Spyware] Thu thập IMEI / Device ID",
+        "getLine1Number" to "[Spyware] Đọc số điện thoại SIM",
+        "sendTextMessage" to "[SMS] Gửi SMS ngầm (SmsManager)"
     )
 
     fun scanUri(context: Context, uri: Uri): FileScanResult {
@@ -79,7 +97,6 @@ object ApkFileScanner {
             val iocFindings = mutableListOf<String>()
             var isApkOrZip = false
 
-            // Inspect ZIP / APK structure & embedded IOC strings (capped for safety)
             try {
                 ZipInputStream(tempFile.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
@@ -95,9 +112,10 @@ object ApkFileScanner {
                             suspiciousEntries.add("Payload ẩn trong $name")
                         }
                         if (lower.endsWith(".dex") || lower.endsWith(".xml") ||
-                            lower.endsWith(".sh") || lower.endsWith(".txt")
+                            lower.endsWith(".sh") || lower.endsWith(".txt") ||
+                            lower.endsWith(".so")
                         ) {
-                            if (inspectedBytes < 12 * 1024 * 1024) {
+                            if (inspectedBytes < 16 * 1024 * 1024) {
                                 val content = zis.readBytesLimited(3 * 1024 * 1024)
                                 inspectedBytes += content.size
                                 val text = String(content, Charsets.ISO_8859_1)
@@ -116,7 +134,6 @@ object ApkFileScanner {
                 // Not a valid ZIP/APK archive
             }
 
-            // Parse Android archive metadata if it's an APK
             var pkgName: String? = null
             var verName: String? = null
             var declaredPerms = emptyList<String>()
@@ -133,11 +150,10 @@ object ApkFileScanner {
                 }
             }
 
-            // Compute risk score
             var score = 0
             if (entropy > 7.65) score += 20
             score += (suspiciousEntries.size * 18).coerceAtMost(36)
-            score += (iocFindings.size * 12).coerceAtMost(48)
+            score += (iocFindings.size * 10).coerceAtMost(50)
 
             val hasAcc = declaredPerms.any { it.contains("BIND_ACCESSIBILITY_SERVICE") }
             val hasSms = declaredPerms.any { it.contains("SMS") }

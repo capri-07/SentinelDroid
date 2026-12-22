@@ -6,8 +6,16 @@ data class BlockMatch(
 )
 
 object ThreatBlocklist {
+    @Volatile
+    private var externalBlockedDomains: Set<String> = emptySet()
+
+    fun replaceExternalDomains(domains: Set<String>) {
+        externalBlockedDomains = domains
+    }
+
+    fun externalDomainCount(): Int = externalBlockedDomains.size
+
     private val exactBlockedDomains = setOf(
-        // Malware / C2 / Mining / Known telemetry-tracker infrastructure samples
         "coinhive.com",
         "coin-hive.com",
         "cryptoloot.pro",
@@ -24,7 +32,6 @@ object ThreatBlocklist {
         "events.data.microsoft.com",
         "telemetry.sdk.inmobi.com",
         "ads.mopub.com",
-        "graph.instagram.com",
         "analytics.tiktok.com",
         "log-va.tiktokv.com",
         "ads.facebook.com",
@@ -71,26 +78,40 @@ object ThreatBlocklist {
             }
         }
 
-        // 2. Exact known blocklist
+        // 2. Live downloaded threat feeds (O(depth) parent-domain lookup)
+        val ext = externalBlockedDomains
+        if (ext.isNotEmpty()) {
+            var candidate = d
+            while (candidate.contains('.')) {
+                if (candidate in ext) {
+                    return BlockMatch(true, "Threat feed ($candidate)")
+                }
+                val dot = candidate.indexOf('.')
+                if (dot < 0 || dot + 1 >= candidate.length) break
+                candidate = candidate.substring(dot + 1)
+            }
+        }
+
+        // 3. Built-in exact sample list
         if (d in exactBlockedDomains) {
             return BlockMatch(true, "Blocklist mã độc / tracker")
         }
 
-        // 3. Suffix blocklist
+        // 4. Suffix blocklist
         for (suffix in suspiciousSuffixes) {
             if (d.endsWith(suffix)) {
                 return BlockMatch(true, "Mạng tracking / quảng cáo")
             }
         }
 
-        // 4. Heuristic malware / phishing keywords
+        // 5. Heuristic malware / phishing keywords
         for (regex in heuristicPatterns) {
             if (regex.containsMatchIn(d)) {
                 return BlockMatch(true, "Mẫu tên miền khả nghi")
             }
         }
 
-        // 5. High-risk phishing TLDs combined with bank/login lures
+        // 6. High-risk phishing TLDs combined with bank/login lures
         val hasRiskyTld = suspiciousTlds.any { d.endsWith(it) }
         if (hasRiskyTld && (d.contains("login") || d.contains("verify") || d.contains("bank") ||
                 d.contains("secure") || d.contains("wallet") || d.contains("update"))

@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -38,7 +40,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
@@ -116,9 +121,14 @@ fun MainScreen(
     fileScanResult: FileScanResult?,
     isScanningFile: Boolean,
     isCheckingVt: Boolean,
+    feedDomainCount: Int,
+    feedLastUpdated: String,
+    isUpdatingFeeds: Boolean,
+    feedStatusMsg: String?,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
     onRefreshAll: () -> Unit,
+    onUpdateFeeds: () -> Unit,
     onPickFile: () -> Unit,
     onCheckVirusTotal: () -> Unit
 ) {
@@ -184,11 +194,12 @@ fun MainScreen(
                         firewallState = firewallState,
                         postureReport = postureReport,
                         auditedApps = auditedApps,
+                        feedDomainCount = feedDomainCount,
                         onToggleVpn = onToggleVpn,
                         onRefreshAll = onRefreshAll,
                         onNavigateTab = { selectedTab = it },
                         onExportReport = {
-                            val json = buildJsonReport(firewallState, postureReport, auditedApps)
+                            val json = buildJsonReport(firewallState, postureReport, auditedApps, feedDomainCount)
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, "SentinelDroid Security Report")
@@ -199,8 +210,13 @@ fun MainScreen(
                     )
                     1 -> FirewallDashboardScreen(
                         firewallState = firewallState,
+                        feedDomainCount = feedDomainCount,
+                        feedLastUpdated = feedLastUpdated,
+                        isUpdatingFeeds = isUpdatingFeeds,
+                        feedStatusMsg = feedStatusMsg,
                         prefs = prefs,
-                        onToggleVpn = onToggleVpn
+                        onToggleVpn = onToggleVpn,
+                        onUpdateFeeds = onUpdateFeeds
                     )
                     2 -> AppsLedgerScreen(
                         apps = auditedApps,
@@ -225,12 +241,13 @@ fun MainScreen(
     }
 }
 
-// ── TAB 0: HERO CONSOLE (Open canvas, leading-aligned readout, live bar strip) ──
+// ── TAB 0: HERO CONSOLE ──────────────────────────────────────────────────────
 @Composable
 private fun OverviewHeroScreen(
     firewallState: FirewallUiState,
     postureReport: PostureReport,
     auditedApps: List<AuditedApp>,
+    feedDomainCount: Int,
     onToggleVpn: () -> Unit,
     onRefreshAll: () -> Unit,
     onNavigateTab: (Int) -> Unit,
@@ -239,8 +256,9 @@ private fun OverviewHeroScreen(
     val highRiskCount = auditedApps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
     val sideloadCount = auditedApps.count { it.isSideloaded }
     val failedChecks = postureReport.checks.filter { !it.passed }
-    val overallScore = ((postureReport.score * 0.6) +
+    val overallScore = ((postureReport.score * 0.55) +
         (if (firewallState.isRunning) 25 else 5) +
+        (if (feedDomainCount > 0) 5 else 0) +
         (15 - (highRiskCount * 3).coerceAtMost(15))).toInt().coerceIn(0, 100)
 
     val animatedProgress by animateFloatAsState(
@@ -258,7 +276,6 @@ private fun OverviewHeroScreen(
         contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        // Minimal header row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -273,7 +290,7 @@ private fun OverviewHeroScreen(
                             .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
                     )
                     Text(
-                        text = "SENTINELDROID",
+                        text = "SENTINELDROID V3",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -291,7 +308,6 @@ private fun OverviewHeroScreen(
             Spacer(Modifier.height(SentinelSpacing.sm))
         }
 
-        // Hero numeric readout (leading-aligned, open canvas, zero circle gimmicks)
         item {
             Text(
                 text = if (firewallState.isRunning) "Tường lửa đang bảo vệ" else "Tường lửa DNS đang tắt",
@@ -317,7 +333,6 @@ private fun OverviewHeroScreen(
             }
             Spacer(Modifier.height(SentinelSpacing.md))
 
-            // Thin calibrated progress meter
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -335,7 +350,6 @@ private fun OverviewHeroScreen(
             }
             Spacer(Modifier.height(SentinelSpacing.lg))
 
-            // Primary action strip
             Button(
                 onClick = onToggleVpn,
                 shape = MaterialTheme.shapes.medium,
@@ -357,7 +371,6 @@ private fun OverviewHeroScreen(
             Spacer(Modifier.height(SentinelSpacing.xl))
         }
 
-        // Live 24-slot DNS packet activity bar strip (custom Canvas)
         item {
             HorizontalDivider(color = SentinelColors.DividerHairline)
             Spacer(Modifier.height(SentinelSpacing.lg))
@@ -386,8 +399,14 @@ private fun OverviewHeroScreen(
             Spacer(Modifier.height(SentinelSpacing.lg))
         }
 
-        // Compact hairline telemetry ledger (replaces 4 equal SaaS stat cards)
         item {
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            TelemetryLedgerRow(
+                label = "Threat feeds mã độc",
+                value = if (feedDomainCount > 0) "$feedDomainCount domain" else "Chưa tải",
+                valueColor = if (feedDomainCount > 0) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                onClick = { onNavigateTab(1) }
+            )
             HorizontalDivider(color = SentinelColors.DividerHairline)
             TelemetryLedgerRow(
                 label = "Upstream DNS",
@@ -413,7 +432,6 @@ private fun OverviewHeroScreen(
             Spacer(Modifier.height(SentinelSpacing.section))
         }
 
-        // Posture advisories section (open list, zero card wrappers)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -524,18 +542,23 @@ private fun TelemetryLedgerRow(
     }
 }
 
-// ── TAB 1: FIREWALL DASHBOARD (Dense dmesg-style DNS stream + rules) ─────────
+// ── TAB 1: FIREWALL DASHBOARD (Live Feeds + Upstream DNS + dmesg stream) ─────
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FirewallDashboardScreen(
     firewallState: FirewallUiState,
+    feedDomainCount: Int,
+    feedLastUpdated: String,
+    isUpdatingFeeds: Boolean,
+    feedStatusMsg: String?,
     prefs: SentinelPrefs,
-    onToggleVpn: () -> Unit
+    onToggleVpn: () -> Unit,
+    onUpdateFeeds: () -> Unit
 ) {
     var domainInput by remember { mutableStateOf("") }
     var customDomains by remember { mutableStateOf(prefs.getCustomBlockedDomains().sorted()) }
     var selectedDns by remember { mutableStateOf(prefs.upstreamDns) }
-    var logFilter by rememberSaveable { mutableIntStateOf(0) } // 0=All, 1=Blocked, 2=Allowed
+    var logFilter by rememberSaveable { mutableIntStateOf(0) }
 
     val filteredLogs = remember(firewallState.logs, logFilter) {
         when (logFilter) {
@@ -549,7 +572,6 @@ private fun FirewallDashboardScreen(
         contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        // Header + compact power action
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -577,6 +599,57 @@ private fun FirewallDashboardScreen(
                     Text(if (firewallState.isRunning) "Dừng" else "Bật", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
+            Spacer(Modifier.height(SentinelSpacing.lg))
+        }
+
+        // Live Threat Feed updater section
+        item {
+            Text("BLOCKLIST MÃ ĐỘC TRỰC TUYẾN", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (feedDomainCount > 0) "$feedDomainCount domain đang chặn" else "Chưa tải blocklist trực tuyến",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (feedDomainCount > 0) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                    )
+                    Text(
+                        text = "Cập nhật: $feedLastUpdated (URLhaus, Phishing Army, StevenBlack)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+                Spacer(Modifier.width(SentinelSpacing.sm))
+                OutlinedButton(
+                    onClick = onUpdateFeeds,
+                    enabled = !isUpdatingFeeds,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    if (isUpdatingFeeds) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = SentinelColors.SignalEmerald
+                        )
+                    } else {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isUpdatingFeeds) "Đang tải" else "Cập nhật", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            feedStatusMsg?.let { msg ->
+                Spacer(Modifier.height(SentinelSpacing.xs))
+                Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
+            }
+            Spacer(Modifier.height(SentinelSpacing.md))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
             Spacer(Modifier.height(SentinelSpacing.lg))
         }
 
@@ -788,7 +861,7 @@ private fun FirewallDashboardScreen(
     }
 }
 
-// ── TAB 2: APPS AUDIT LEDGER (Flat hairline rows + risk bar + AnimatedVisibility) ──
+// ── TAB 2: APPS AUDIT LEDGER (Real uninstall & app-settings remediation) ─────
 @Composable
 private fun AppsLedgerScreen(
     apps: List<AuditedApp>,
@@ -796,7 +869,7 @@ private fun AppsLedgerScreen(
     onRefresh: () -> Unit
 ) {
     val context = LocalContext.current
-    var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0=All, 1=High/Critical, 2=Sideloaded
+    var filterMode by rememberSaveable { mutableIntStateOf(0) }
     var expandedPkg by rememberSaveable { mutableStateOf<String?>(null) }
 
     val highCount = remember(apps) { apps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL } }
@@ -879,7 +952,6 @@ private fun AppsLedgerScreen(
                             .padding(vertical = SentinelSpacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Slim vertical risk indicator strip (no noisy square icon chips)
                         Box(
                             modifier = Modifier
                                 .width(3.dp)
@@ -926,7 +998,7 @@ private fun AppsLedgerScreen(
                                 .fillMaxWidth()
                                 .background(SentinelColors.SurfaceBar)
                                 .padding(SentinelSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = app.packageName,
@@ -960,6 +1032,37 @@ private fun AppsLedgerScreen(
                                 )
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép SHA-256", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
                             }
+
+                            // Real Android remediation actions
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { openAppSettings(context, app.packageName) },
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Cài đặt app", style = MaterialTheme.typography.labelMedium)
+                                }
+                                if (!app.isSystem) {
+                                    Button(
+                                        onClick = { promptUninstallApp(context, app.packageName) },
+                                        shape = MaterialTheme.shapes.medium,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SentinelColors.SignalRed,
+                                            contentColor = SentinelColors.BgCanvas
+                                        ),
+                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Gỡ cài đặt", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = SentinelColors.DividerHairline)
@@ -969,7 +1072,7 @@ private fun AppsLedgerScreen(
     }
 }
 
-// ── TAB 3: FILE SCANNER WORKBENCH (Focused Task + Canvas Entropy Gauge) ──────
+// ── TAB 3: FILE SCANNER WORKBENCH ────────────────────────────────────────────
 @Composable
 private fun ScannerWorkbenchScreen(
     result: FileScanResult?,
@@ -988,13 +1091,12 @@ private fun ScannerWorkbenchScreen(
             Text("Quét APK trước khi cài", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
             Spacer(Modifier.height(SentinelSpacing.xs))
             Text(
-                text = "Phân tích tĩnh SHA-256, độ hỗn loạn Entropy, payload ẩn và IOC trong bộ nhớ máy.",
+                text = "Phân tích tĩnh SHA-256, Entropy, 22 luật IOC kiểu YARA (.dex/.so) và payload ẩn.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SentinelColors.TextSecondary
             )
             Spacer(Modifier.height(SentinelSpacing.lg))
 
-            // Clean dropzone picker target
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1057,10 +1159,7 @@ private fun ScannerWorkbenchScreen(
                     }
 
                     HorizontalDivider(color = SentinelColors.DividerHairline)
-
-                    // Real Shannon Entropy Gauge on Canvas
                     EntropyGauge(entropy = result.entropy)
-
                     HorizontalDivider(color = SentinelColors.DividerHairline)
 
                     if (result.packageName != null) {
@@ -1102,7 +1201,7 @@ private fun ScannerWorkbenchScreen(
                 item {
                     HorizontalDivider(color = SentinelColors.DividerHairline)
                     Spacer(Modifier.height(SentinelSpacing.sm))
-                    Text("DẤU HIỆU BẤT THƯỜNG", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
+                    Text("DẤU HIỆU IOC PHÁT HIỆN (${result.suspiciousEntries.size + result.iocFindings.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
                     Spacer(Modifier.height(SentinelSpacing.sm))
                     result.suspiciousEntries.forEach {
                         Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalRed)
@@ -1168,7 +1267,6 @@ private fun EntropyGauge(entropy: Double) {
                 size = Size(size.width * ratio, size.height),
                 cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
             )
-            // 7.65/8.0 packed-payload threshold marker
             val thresholdX = size.width * (7.65f / 8.0f)
             drawLine(
                 color = SentinelColors.SignalRed,
@@ -1323,6 +1421,30 @@ private fun riskColor(level: RiskLevel): Color = when (level) {
     RiskLevel.CRITICAL -> SentinelColors.SignalRed
 }
 
+private fun openAppSettings(context: Context, packageName: String) {
+    try {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Không mở được cài đặt ứng dụng", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun promptUninstallApp(context: Context, packageName: String) {
+    try {
+        val intent = Intent(Intent.ACTION_DELETE).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Không mở được hộp thoại gỡ cài đặt", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private fun copyText(context: Context, label: String, text: String) {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cb?.setPrimaryClip(ClipData.newPlainText(label, text))
@@ -1332,11 +1454,13 @@ private fun copyText(context: Context, label: String, text: String) {
 private fun buildJsonReport(
     fw: FirewallUiState,
     posture: PostureReport,
-    apps: List<AuditedApp>
+    apps: List<AuditedApp>,
+    feedDomainCount: Int
 ): String {
     val root = JSONObject()
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
+    root.put("threat_feed_domains", feedDomainCount)
     root.put("dns_queries_total", fw.totalQueries)
     root.put("dns_queries_blocked", fw.blockedQueries)
     root.put("user_ca_certs", posture.userCaCount)

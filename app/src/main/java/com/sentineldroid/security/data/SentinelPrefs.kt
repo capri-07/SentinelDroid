@@ -39,6 +39,18 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_GEMINI_MODEL, DEFAULT_GEMINI_MODEL) ?: DEFAULT_GEMINI_MODEL
         set(value) = prefs.edit().putString(KEY_GEMINI_MODEL, value.trim()).apply()
 
+    var iocRulesUrl: String
+        get() = prefs.getString(KEY_IOC_RULES_URL, DEFAULT_IOC_RULES_URL) ?: DEFAULT_IOC_RULES_URL
+        set(value) = prefs.edit().putString(KEY_IOC_RULES_URL, value.trim()).apply()
+
+    var iocRuleCount: Int
+        get() = prefs.getInt(KEY_IOC_RULE_COUNT, 22)
+        set(value) = prefs.edit().putInt(KEY_IOC_RULE_COUNT, value).apply()
+
+    var iocRulesUpdated: String
+        get() = prefs.getString(KEY_IOC_RULES_UPDATED, "Mặc định (22 luật)") ?: "Mặc định (22 luật)"
+        set(value) = prefs.edit().putString(KEY_IOC_RULES_UPDATED, value).apply()
+
     var feedLastUpdated: String
         get() = prefs.getString(KEY_FEED_UPDATED, "Chưa cập nhật") ?: "Chưa cập nhật"
         set(value) = prefs.edit().putString(KEY_FEED_UPDATED, value).apply()
@@ -82,6 +94,10 @@ class SentinelPrefs(context: Context) {
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_GEMINI_MODEL = "gemini_model"
         const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+        private const val KEY_IOC_RULES_URL = "ioc_rules_url"
+        private const val KEY_IOC_RULE_COUNT = "ioc_rule_count"
+        private const val KEY_IOC_RULES_UPDATED = "ioc_rules_updated"
+        const val DEFAULT_IOC_RULES_URL = "https://raw.githubusercontent.com/capri-07/SentinelDroid/main/ioc_rules.json"
         private const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
         private const val KEY_FEED_UPDATED = "feed_last_updated"
         private const val KEY_FEED_COUNT = "feed_domain_count"

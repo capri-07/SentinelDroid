@@ -364,8 +364,8 @@ object SentinelAiAgent {
         dohOk: Int,
         dohFallback: Int,
         feedCount: Int,
-        blockedQueries: Int,
-        totalQueries: Int,
+        blockedQueries: Long,
+        totalQueries: Long,
         recentBlocked: List<String>,
         targetFile: FileScanResult?
     ): String {

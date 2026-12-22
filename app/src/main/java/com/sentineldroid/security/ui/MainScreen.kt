@@ -152,6 +152,11 @@ fun MainScreen(
     isAgentRunning: Boolean,
     onRunAiAgent: (FileScanResult?) -> Unit,
     onExecuteAgentAction: (AgentAction) -> Unit,
+    iocRuleCount: Int,
+    iocRulesUpdated: String,
+    isUpdatingIoc: Boolean,
+    iocStatusMsg: String?,
+    onUpdateIocRules: () -> Unit,
     onPickFile: () -> Unit,
     onCheckVirusTotal: () -> Unit
 ) {
@@ -280,6 +285,11 @@ fun MainScreen(
                         result = fileScanResult,
                         isScanning = isScanningFile,
                         isCheckingVt = isCheckingVt,
+                        iocRuleCount = iocRuleCount,
+                        iocRulesUpdated = iocRulesUpdated,
+                        isUpdatingIoc = isUpdatingIoc,
+                        iocStatusMsg = iocStatusMsg,
+                        onUpdateIocRules = onUpdateIocRules,
                         agentReport = agentReport,
                         agentSteps = agentSteps,
                         isAgentRunning = isAgentRunning,
@@ -362,7 +372,7 @@ private fun OverviewHeroScreen(
                             .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
                     )
                     Text(
-                        text = "SENTINELDROID V5",
+                        text = "SENTINELDROID V6",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -1288,6 +1298,11 @@ private fun ScannerWorkbenchScreen(
     result: FileScanResult?,
     isScanning: Boolean,
     isCheckingVt: Boolean,
+    iocRuleCount: Int,
+    iocRulesUpdated: String,
+    isUpdatingIoc: Boolean,
+    iocStatusMsg: String?,
+    onUpdateIocRules: () -> Unit,
     agentReport: AgentReport?,
     agentSteps: List<AgentStep>,
     isAgentRunning: Boolean,
@@ -1306,7 +1321,7 @@ private fun ScannerWorkbenchScreen(
             Text("Quét APK trước khi cài", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
             Spacer(Modifier.height(SentinelSpacing.xs))
             Text(
-                text = "Phân tích tĩnh SHA-256, Entropy, 22 luật IOC kiểu YARA (.dex/.so) và payload ẩn.",
+                text = "Phân tích tĩnh SHA-256, Entropy, $iocRuleCount luật IOC kiểu YARA (.dex/.so) và payload ẩn.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SentinelColors.TextSecondary
             )
@@ -1339,6 +1354,50 @@ private fun ScannerWorkbenchScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = SentinelColors.TextSecondary
                 )
+            }
+
+            Spacer(Modifier.height(SentinelSpacing.md))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "$iocRuleCount luật IOC đang hoạt động",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = SentinelColors.TextPrimary
+                    )
+                    Text(
+                        text = "Cập nhật từ xa: $iocRulesUpdated",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+                Spacer(Modifier.width(SentinelSpacing.sm))
+                OutlinedButton(
+                    onClick = onUpdateIocRules,
+                    enabled = !isUpdatingIoc,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    if (isUpdatingIoc) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = SentinelColors.SignalEmerald
+                        )
+                    } else {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isUpdatingIoc) "Đang tải" else "Cập nhật IOC", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            iocStatusMsg?.let { msg ->
+                Spacer(Modifier.height(SentinelSpacing.xs))
+                Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
             }
         }
 
@@ -1632,6 +1691,10 @@ private fun SystemChecklistScreen(
             HorizontalDivider(color = SentinelColors.DividerHairline)
             Spacer(Modifier.height(SentinelSpacing.lg))
             GeminiConfigSection(prefs = prefs)
+            Spacer(Modifier.height(SentinelSpacing.xl))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Spacer(Modifier.height(SentinelSpacing.lg))
+            RemoteIocConfigSection(prefs = prefs)
         }
     }
 }
@@ -1864,6 +1927,51 @@ private fun GeminiConfigSection(prefs: SentinelPrefs) {
 }
 
 @Composable
+private fun RemoteIocConfigSection(prefs: SentinelPrefs) {
+    var url by remember { mutableStateOf(prefs.iocRulesUrl) }
+    var savedUrl by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+        Text("NGUỒN REMOTE IOC RULES (KHÔNG CẦN BUILD APK)", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+        Text(
+            text = "Sửa file ioc_rules.json trực tiếp trên GitHub web để app tự tải luật quét mới về.",
+            style = MaterialTheme.typography.labelMedium,
+            color = SentinelColors.TextSecondary
+        )
+        OutlinedTextField(
+            value = url,
+            onValueChange = {
+                url = it
+                savedUrl = false
+            },
+            label = { Text("HTTPS URL file ioc_rules.json", style = MaterialTheme.typography.labelMedium) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = SentinelColors.SignalEmerald,
+                unfocusedBorderColor = SentinelColors.DividerHairline,
+                focusedTextColor = SentinelColors.TextPrimary,
+                unfocusedTextColor = SentinelColors.TextPrimary
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                prefs.iocRulesUrl = url
+                savedUrl = true
+            },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) {
+            Text("Lưu URL Remote IOC")
+        }
+        if (savedUrl) {
+            Text("Đã lưu URL Remote IOC.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+        }
+    }
+}
+
+@Composable
 private fun sentinelSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = SentinelColors.OnSignalEmerald,
     checkedTrackColor = SentinelColors.SignalEmerald,
@@ -1928,7 +2036,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "5.0")
+    root.put("version", "6.0")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

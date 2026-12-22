@@ -33,6 +33,24 @@ data class FileScanResult(
 object ApkFileScanner {
     private val suspiciousAssetExt = listOf(".sh", ".elf", ".jar", ".dex", ".apk", ".bin")
 
+    @Volatile
+    private var remoteIocSignatures: List<Pair<String, String>> = emptyList()
+
+    fun replaceRemoteIocRules(rules: List<Pair<String, String>>) {
+        remoteIocSignatures = rules
+    }
+
+    fun getActiveSignatures(): List<Pair<String, String>> {
+        val remote = remoteIocSignatures
+        if (remote.isEmpty()) return iocSignatures
+        val merged = LinkedHashMap<String, String>(iocSignatures.size + remote.size)
+        for ((needle, desc) in iocSignatures) merged[needle] = desc
+        for ((needle, desc) in remote) merged[needle] = desc
+        return merged.entries.map { it.key to it.value }
+    }
+
+    fun activeRuleCount(): Int = getActiveSignatures().size
+
     // Expanded YARA-style static IOC rules grouped by threat behavior
     private val iocSignatures = listOf(
         // Dynamic code loading / evasion
@@ -119,7 +137,7 @@ object ApkFileScanner {
                                 val content = zis.readBytesLimited(3 * 1024 * 1024)
                                 inspectedBytes += content.size
                                 val text = String(content, Charsets.ISO_8859_1)
-                                for ((needle, desc) in iocSignatures) {
+                                for ((needle, desc) in getActiveSignatures()) {
                                     if (needle in text && foundIocs.add(desc)) {
                                         iocFindings.add(desc)
                                     }

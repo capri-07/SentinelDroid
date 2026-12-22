@@ -30,6 +30,7 @@ import com.sentineldroid.security.scanner.ApkFileScanner
 import com.sentineldroid.security.scanner.AppAuditor
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
+import com.sentineldroid.security.scanner.RemoteIocUpdater
 import com.sentineldroid.security.ui.MainScreen
 import com.sentineldroid.security.ui.theme.SentinelTheme
 import com.sentineldroid.security.vpn.BlocklistUpdater
@@ -69,6 +70,11 @@ class MainActivity : ComponentActivity() {
     private var agentSteps by mutableStateOf<List<AgentStep>>(emptyList())
     private var isAgentRunning by mutableStateOf(false)
 
+    private var iocRuleCount by mutableIntStateOf(22)
+    private var iocRulesUpdated by mutableStateOf("Mặc định (22 luật)")
+    private var isUpdatingIoc by mutableStateOf(false)
+    private var iocStatusMsg by mutableStateOf<String?>(null)
+
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -105,6 +111,8 @@ class MainActivity : ComponentActivity() {
         dohEnabled = prefs.dohEnabled
         autoUpdateFeeds = prefs.autoUpdateFeeds
         autoUpdateWifiOnly = prefs.autoUpdateWifiOnly
+        iocRuleCount = prefs.iocRuleCount
+        iocRulesUpdated = prefs.iocRulesUpdated
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -120,6 +128,12 @@ class MainActivity : ComponentActivity() {
 
         // Load cached threat feed domains into memory
         lifecycleScope.launch {
+            val iocLoaded = withContext(Dispatchers.IO) {
+                RemoteIocUpdater.loadCachedRules(this@MainActivity)
+            }
+            iocRuleCount = iocLoaded
+            prefs.iocRuleCount = iocLoaded
+
             val loaded = withContext(Dispatchers.IO) {
                 BlocklistUpdater.loadCachedDomains(this@MainActivity)
             }
@@ -183,6 +197,11 @@ class MainActivity : ComponentActivity() {
                     isAgentRunning = isAgentRunning,
                     onRunAiAgent = { targetFile -> runSecurityAgent(targetFile) },
                     onExecuteAgentAction = { action -> handleAgentAction(action) },
+                    iocRuleCount = iocRuleCount,
+                    iocRulesUpdated = iocRulesUpdated,
+                    isUpdatingIoc = isUpdatingIoc,
+                    iocStatusMsg = iocStatusMsg,
+                    onUpdateIocRules = { updateIocRules() },
                     onPickFile = { filePickerLauncher.launch(arrayOf("*/*")) },
                     onCheckVirusTotal = { checkVirusTotal() }
                 )
@@ -309,6 +328,27 @@ class MainActivity : ComponentActivity() {
             }
             AgentActionType.OPEN_APPS_TAB,
             AgentActionType.OPEN_SYSTEM_TAB -> Unit
+        }
+    }
+
+    private fun updateIocRules() {
+        if (isUpdatingIoc) return
+        isUpdatingIoc = true
+        iocStatusMsg = "Đang tải ioc_rules.json từ GitHub..."
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                RemoteIocUpdater.downloadAndInstall(this@MainActivity, prefs.iocRulesUrl)
+            }
+            iocRuleCount = result.ruleCount
+            iocStatusMsg = result.message
+            if (result.success) {
+                val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+                val updatedLabel = "$stamp (v${result.version})"
+                iocRulesUpdated = updatedLabel
+                prefs.iocRuleCount = result.ruleCount
+                prefs.iocRulesUpdated = updatedLabel
+            }
+            isUpdatingIoc = false
         }
     }
 

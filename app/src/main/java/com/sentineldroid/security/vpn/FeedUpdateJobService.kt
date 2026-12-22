@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.sentineldroid.security.MainActivity
 import com.sentineldroid.security.R
 import com.sentineldroid.security.data.SentinelPrefs
+import com.sentineldroid.security.scanner.RemoteIocUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,13 +39,20 @@ class FeedUpdateJobService : JobService() {
         runningJob = scope.launch {
             val previousCount = prefs.feedDomainCount
             val result = BlocklistUpdater.downloadAndInstall(applicationContext)
+            val iocResult = RemoteIocUpdater.downloadAndInstall(applicationContext, prefs.iocRulesUrl)
+            val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+            if (iocResult.success) {
+                prefs.iocRuleCount = iocResult.ruleCount
+                prefs.iocRulesUpdated = "$stamp (v${iocResult.version})"
+            }
             if (result.success) {
-                val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
                 val delta = result.domainCount - previousCount
                 prefs.feedDomainCount = result.domainCount
                 prefs.feedLastUpdated = stamp
                 prefs.lastFeedDelta = delta
                 postUpdateNotification(result.domainCount, delta)
+                jobFinished(params, false)
+            } else if (iocResult.success) {
                 jobFinished(params, false)
             } else {
                 // Ask JobScheduler to retry with backoff if network failed

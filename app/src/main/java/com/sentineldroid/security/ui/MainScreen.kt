@@ -9,9 +9,15 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,6 +99,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -118,6 +125,7 @@ import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
 import com.sentineldroid.security.scanner.SignatureDbStats
 import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
+import com.sentineldroid.security.ui.theme.SentinelBootSplash
 import com.sentineldroid.security.ui.theme.LaserScanOverlay
 import com.sentineldroid.security.ui.theme.PulseStatusDot
 import com.sentineldroid.security.ui.theme.glassShimmer
@@ -172,8 +180,10 @@ fun MainScreen(
     onCheckVirusTotal: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showBootSplash by rememberSaveable { mutableStateOf(true) }
     val context = LocalContext.current
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LiquidGlassBackdrop {
     Scaffold(
         containerColor = Color.Transparent,
@@ -202,10 +212,25 @@ fun MainScreen(
                         Triple(4, "Hệ thống", Icons.Rounded.Policy)
                     )
                     tabs.forEach { (idx, label, icon) ->
+                        val isSelected = selectedTab == idx
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.16f else 1.0f,
+                            animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                            label = "nav_icon_scale_$idx"
+                        )
                         NavigationBarItem(
-                            selected = selectedTab == idx,
+                            selected = isSelected,
                             onClick = { selectedTab = idx },
-                            icon = { Icon(icon, contentDescription = label) },
+                            icon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                                )
+                            },
                             label = {
                                 Text(
                                     text = label,
@@ -339,6 +364,11 @@ fun MainScreen(
         }
     }
     }
+    SentinelBootSplash(
+        visible = showBootSplash,
+        onFinished = { showBootSplash = false }
+    )
+    }
 }
 
 // ── TAB 0: HERO CONSOLE ──────────────────────────────────────────────────────
@@ -400,7 +430,7 @@ private fun OverviewHeroScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "SENTINELDROID V9",
+                        text = "SENTINELDROID V9.2",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -432,11 +462,17 @@ private fun OverviewHeroScreen(
                     .glassShimmer(active = firewallState.isRunning, durationMs = 5200, intensity = 0.08f)
                     .padding(SentinelSpacing.lg)
             ) {
-            Text(
-                text = if (firewallState.isRunning) "Tường lửa đang bảo vệ" else "Tường lửa DNS đang tắt",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-            )
+            Crossfade(
+                targetState = firewallState.isRunning,
+                animationSpec = tween(durationMillis = 260),
+                label = "vpn_status_crossfade"
+            ) { running ->
+                Text(
+                    text = if (running) "Tường lửa đang bảo vệ" else "Tường lửa DNS đang tắt",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (running) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                )
+            }
             Spacer(Modifier.height(SentinelSpacing.xs))
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -1616,7 +1652,18 @@ private fun EntropyGauge(entropy: Double) {
         label = "entropy_meter"
     )
     val isHighEntropy = entropy > 7.65
-    val barColor = if (isHighEntropy) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
+    val pulseTransition = rememberInfiniteTransition(label = "entropy_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "entropy_alpha"
+    )
+    val baseColor = if (isHighEntropy) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
+    val barColor = if (isHighEntropy) baseColor.copy(alpha = pulseAlpha) else baseColor
 
     Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2154,7 +2201,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "9.0")
+    root.put("version", "9.2")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

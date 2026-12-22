@@ -1,0 +1,225 @@
+package com.sentineldroid.security.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import com.sentineldroid.security.MainActivity
+import com.sentineldroid.security.R
+import com.sentineldroid.security.data.SentinelPrefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+
+class SentinelVpnService : VpnService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var vpnInterface: ParcelFileDescriptor? = null
+    private var loopJob: Job? = null
+    private lateinit var prefs: SentinelPrefs
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = SentinelPrefs(this)
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopVpn()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            else -> {
+                startForeground(NOTIFICATION_ID, buildNotification("Đang bảo vệ lưu lượng DNS"))
+                startVpn()
+                return START_STICKY
+            }
+        }
+    }
+
+    private fun startVpn() {
+        if (loopJob?.isActive == true) return
+        val upstreamDns = prefs.upstreamDns
+
+        val builder = Builder()
+            .setSession("SentinelDroid Firewall")
+            .setMtu(1500)
+            .addAddress(VPN_ADDRESS, 32)
+            .addDnsServer(VPN_DNS_SERVER)
+            .addRoute(VPN_DNS_SERVER, 32)
+
+        // Exclude our own app so upstream DNS sockets never loop
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (_: Exception) {
+        }
+
+        vpnInterface = builder.establish()
+        if (vpnInterface == null) {
+            FirewallState.setRunning(false, upstreamDns)
+            stopSelf()
+            return
+        }
+
+        FirewallState.setRunning(true, upstreamDns)
+
+        val pfd = vpnInterface ?: return
+        loopJob = scope.launch {
+            val input = FileInputStream(pfd.fileDescriptor)
+            val output = FileOutputStream(pfd.fileDescriptor)
+            val buffer = ByteArray(32767)
+            val writeLock = Any()
+
+            try {
+                while (isActive) {
+                    val length = input.read(buffer)
+                    if (length <= 0) continue
+
+                    val parsed = PacketUtils.parseIpv4UdpDns(buffer, length) ?: continue
+                    val customBlocked = prefs.getCustomBlockedDomains()
+                    val match = ThreatBlocklist.check(parsed.domain, customBlocked)
+
+                    FirewallState.recordQuery(
+                        domain = parsed.domain,
+                        blocked = match.blocked,
+                        reason = match.reason
+                    )
+
+                    if (match.blocked) {
+                        val nxResp = PacketUtils.buildNxDomainResponse(parsed.dnsPayload)
+                        val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, nxResp)
+                        synchronized(writeLock) {
+                            output.write(replyPacket)
+                            output.flush()
+                        }
+                    } else {
+                        // Forward allowed DNS query asynchronously over protected UDP socket
+                        val currentUpstream = prefs.upstreamDns
+                        launch(Dispatchers.IO) {
+                            val response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
+                            if (response != null) {
+                                val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, response)
+                                try {
+                                    synchronized(writeLock) {
+                                        output.write(replyPacket)
+                                        output.flush()
+                                    }
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Normal shutdown when TUN fd closes
+            } finally {
+                FirewallState.setRunning(false, prefs.upstreamDns)
+            }
+        }
+    }
+
+    private fun forwardDnsQuery(query: ByteArray, upstreamIp: String): ByteArray? {
+        var socket: DatagramSocket? = null
+        return try {
+            socket = DatagramSocket()
+            protect(socket)
+            socket.soTimeout = 3000
+            val address = InetAddress.getByName(upstreamIp)
+            val outPacket = DatagramPacket(query, query.size, address, 53)
+            socket.send(outPacket)
+
+            val respBuf = ByteArray(4096)
+            val inPacket = DatagramPacket(respBuf, respBuf.size)
+            socket.receive(inPacket)
+            respBuf.copyOf(inPacket.length)
+        } catch (_: Exception) {
+            null
+        } finally {
+            socket?.close()
+        }
+    }
+
+    private fun stopVpn() {
+        loopJob?.cancel()
+        loopJob = null
+        try {
+            vpnInterface?.close()
+        } catch (_: Exception) {
+        }
+        vpnInterface = null
+        FirewallState.setRunning(false, prefs.upstreamDns)
+    }
+
+    override fun onDestroy() {
+        stopVpn()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.vpn_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            )
+            channel.description = "Hiển thị trạng thái lọc DNS cục bộ"
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, SentinelVpnService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setContentTitle("SentinelDroid Firewall")
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_sentinel_shield)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(null, "Dừng", stopIntent).build()
+            )
+            .build()
+    }
+
+    companion object {
+        const val ACTION_START = "com.sentineldroid.security.VPN_START"
+        const val ACTION_STOP = "com.sentineldroid.security.VPN_STOP"
+        private const val CHANNEL_ID = "sentinel_vpn_channel"
+        private const val NOTIFICATION_ID = 1001
+        private const val VPN_ADDRESS = "10.215.173.1"
+        private const val VPN_DNS_SERVER = "10.215.173.2"
+    }
+}

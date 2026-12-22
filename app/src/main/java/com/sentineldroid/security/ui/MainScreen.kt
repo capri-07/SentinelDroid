@@ -9,10 +9,13 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -114,6 +117,9 @@ import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
 import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
+import com.sentineldroid.security.ui.theme.LaserScanOverlay
+import com.sentineldroid.security.ui.theme.PulseStatusDot
+import com.sentineldroid.security.ui.theme.glassShimmer
 import com.sentineldroid.security.ui.theme.liquidGlassSurface
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
@@ -227,7 +233,7 @@ fun MainScreen(
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+                    (fadeIn(animationSpec = tween(220)) + slideInVertically(animationSpec = tween(220)) { it / 24 }) togetherWith fadeOut(animationSpec = tween(140))
                 },
                 label = "tab_transition"
             ) { tab ->
@@ -360,8 +366,13 @@ private fun OverviewHeroScreen(
 
     val animatedProgress by animateFloatAsState(
         targetValue = overallScore / 100f,
-        animationSpec = tween(durationMillis = 300),
+        animationSpec = tween(durationMillis = 480),
         label = "score_bar"
+    )
+    val animatedScore by animateIntAsState(
+        targetValue = overallScore,
+        animationSpec = tween(durationMillis = 520),
+        label = "score_counter"
     )
     val signalColor = when {
         overallScore >= 80 -> SentinelColors.SignalEmerald
@@ -380,14 +391,13 @@ private fun OverviewHeroScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
+                    PulseStatusDot(
+                        active = firewallState.isRunning,
+                        color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "SENTINELDROID V7",
+                        text = "SENTINELDROID V8",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -416,6 +426,7 @@ private fun OverviewHeroScreen(
                         bottomAlpha = 0.05f,
                         strongRim = true
                     )
+                    .glassShimmer(active = firewallState.isRunning, durationMs = 5200, intensity = 0.08f)
                     .padding(SentinelSpacing.lg)
             ) {
             Text(
@@ -429,7 +440,7 @@ private fun OverviewHeroScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "$overallScore",
+                    text = "$animatedScore",
                     style = MaterialTheme.typography.displayLarge,
                     color = SentinelColors.TextPrimary
                 )
@@ -1355,7 +1366,7 @@ private fun ScannerWorkbenchScreen(
             )
             Spacer(Modifier.height(SentinelSpacing.lg))
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlassSurface(
@@ -1366,26 +1377,37 @@ private fun ScannerWorkbenchScreen(
                         strongRim = true
                     )
                     .clickable(enabled = !isScanning, onClick = onPickFile)
-                    .padding(SentinelSpacing.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.FileOpen,
-                    contentDescription = null,
-                    tint = SentinelColors.SignalEmerald,
-                    modifier = Modifier.size(28.dp)
-                )
-                Text(
-                    text = if (isScanning) "Đang phân tích file..." else "Chọn file .apk hoặc archive",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = SentinelColors.TextPrimary
-                )
-                Text(
-                    text = "Chạm để mở trình chọn file Android",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SentinelColors.TextSecondary
-                )
+                if (isScanning) {
+                    LaserScanOverlay(
+                        color = SentinelColors.SignalEmerald,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(SentinelSpacing.xl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FileOpen,
+                        contentDescription = null,
+                        tint = SentinelColors.SignalEmerald,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = if (isScanning) "Đang quét laser & phân tích..." else "Chọn file .apk hoặc archive",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SentinelColors.TextPrimary
+                    )
+                    Text(
+                        text = "Chạm để mở trình chọn file Android",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
             }
 
             Spacer(Modifier.height(SentinelSpacing.md))
@@ -1751,6 +1773,8 @@ private fun AiAgentSection(
                 bottomAlpha = 0.05f,
                 strongRim = true
             )
+            .glassShimmer(active = isRunning, durationMs = 2200, intensity = 0.12f)
+            .animateContentSize(animationSpec = tween(durationMillis = 260))
             .padding(SentinelSpacing.md),
         verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
     ) {
@@ -2072,7 +2096,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "7.0")
+    root.put("version", "8.0")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

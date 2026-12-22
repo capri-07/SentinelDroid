@@ -267,6 +267,12 @@ object SentinelAiAgent {
             if (targetFile.suspiciousEntries.isNotEmpty()) {
                 list.add("Phát hiện ${targetFile.suspiciousEntries.size} file nghi payload ẩn bên trong thư mục assets/ hoặc res/raw/.")
             }
+            if (targetFile.signatureHit != null) {
+                list.add("Khớp chữ ký ngoại tuyến: ${targetFile.signatureHit}")
+            }
+            if (targetFile.owaspFindings.isNotEmpty()) {
+                list.add("Ánh xạ OWASP MASTG v2: ${targetFile.owaspFindings.size} điểm yếu tĩnh.")
+            }
             if (targetFile.virusTotalSummary != null) {
                 list.add("Kết quả VirusTotal: ${targetFile.virusTotalSummary}")
             }
@@ -386,6 +392,12 @@ object SentinelAiAgent {
             sb.appendLine("- Target file: ${targetFile.fileName}, size=${targetFile.fileSizeBytes}, score=${targetFile.riskScore}/100, entropy=${"%.2f".format(targetFile.entropy)}")
             sb.appendLine("- Hidden payloads: ${targetFile.suspiciousEntries}")
             sb.appendLine("- IOC findings: ${targetFile.iocFindings}")
+            if (targetFile.signatureHit != null) {
+                sb.appendLine("- Offline Signature DB hit: ${targetFile.signatureHit}")
+            }
+            if (targetFile.owaspFindings.isNotEmpty()) {
+                sb.appendLine("- OWASP MASTG v2 findings: ${targetFile.owaspFindings}")
+            }
             if (targetFile.virusTotalSummary != null) {
                 sb.appendLine("- VirusTotal: ${targetFile.virusTotalSummary}")
             }

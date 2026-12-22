@@ -17,6 +17,7 @@ data class FileScanResult(
     val fileName: String,
     val fileSizeBytes: Long,
     val sha256: String,
+    val sha1: String,
     val md5: String,
     val entropy: Double,
     val isApkOrZip: Boolean,
@@ -27,7 +28,9 @@ data class FileScanResult(
     val iocFindings: List<String>,
     val riskScore: Int,
     val riskLevel: RiskLevel,
-    val virusTotalSummary: String? = null
+    val virusTotalSummary: String? = null,
+    val signatureHit: String? = null,
+    val owaspFindings: List<String> = emptyList()
 )
 
 object ApkFileScanner {
@@ -86,6 +89,7 @@ object ApkFileScanner {
         val tempFile = File(context.cacheDir, "scan_${System.currentTimeMillis()}.tmp")
 
         val sha256Md = MessageDigest.getInstance("SHA-256")
+        val sha1Md = MessageDigest.getInstance("SHA-1")
         val md5Md = MessageDigest.getInstance("MD5")
         val freq = LongArray(256)
         var totalBytes = 0L
@@ -98,6 +102,7 @@ object ApkFileScanner {
                     while (input.read(buf).also { read = it } != -1) {
                         out.write(buf, 0, read)
                         sha256Md.update(buf, 0, read)
+                        sha1Md.update(buf, 0, read)
                         md5Md.update(buf, 0, read)
                         totalBytes += read
                         for (i in 0 until read) {
@@ -108,7 +113,9 @@ object ApkFileScanner {
             }
 
             val sha256 = sha256Md.digest().joinToString("") { "%02x".format(it) }
+            val sha1 = sha1Md.digest().joinToString("") { "%02x".format(it) }
             val md5 = md5Md.digest().joinToString("") { "%02x".format(it) }
+            val sigHit = SignatureDbManager.lookup(md5, sha1, sha256)
             val entropy = computeEntropy(freq, totalBytes)
 
             val suspiciousEntries = mutableListOf<String>()
@@ -179,6 +186,13 @@ object ApkFileScanner {
             if (hasAcc && (hasSms || hasOverlay)) score += 30
             else if (hasAcc || hasSms) score += 15
 
+            if (sigHit != null) score = 100
+            val owaspFindings = OwaspMastgChecker.evaluate(
+                declaredPermissions = declaredPerms,
+                iocFindings = iocFindings,
+                entropy = entropy,
+                suspiciousEntries = suspiciousEntries
+            )
             val finalScore = score.coerceIn(0, 100)
             val level = when {
                 finalScore >= 70 -> RiskLevel.CRITICAL
@@ -191,6 +205,7 @@ object ApkFileScanner {
                 fileName = fileName,
                 fileSizeBytes = totalBytes,
                 sha256 = sha256,
+                sha1 = sha1,
                 md5 = md5,
                 entropy = entropy,
                 isApkOrZip = isApkOrZip,
@@ -200,7 +215,9 @@ object ApkFileScanner {
                 suspiciousEntries = suspiciousEntries,
                 iocFindings = iocFindings,
                 riskScore = finalScore,
-                riskLevel = level
+                riskLevel = level,
+                signatureHit = sigHit,
+                owaspFindings = owaspFindings
             )
         } finally {
             tempFile.delete()

@@ -31,6 +31,8 @@ import com.sentineldroid.security.scanner.AppAuditor
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RemoteIocUpdater
+import com.sentineldroid.security.scanner.SignatureDbManager
+import com.sentineldroid.security.scanner.SignatureDbStats
 import com.sentineldroid.security.ui.MainScreen
 import com.sentineldroid.security.ui.theme.SentinelTheme
 import com.sentineldroid.security.vpn.BlocklistUpdater
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private var iocRulesUpdated by mutableStateOf("Mặc định (22 luật)")
     private var isUpdatingIoc by mutableStateOf(false)
     private var iocStatusMsg by mutableStateOf<String?>(null)
+    private var dbStats by mutableStateOf(SignatureDbStats(0, 0L, 0L, 0L))
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -128,6 +131,9 @@ class MainActivity : ComponentActivity() {
 
         // Load cached threat feed domains into memory
         lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                SignatureDbManager.loadCached(this@MainActivity)
+            }
             val iocLoaded = withContext(Dispatchers.IO) {
                 RemoteIocUpdater.loadCachedRules(this@MainActivity)
             }
@@ -141,6 +147,7 @@ class MainActivity : ComponentActivity() {
                 feedDomainCount = loaded
                 prefs.feedDomainCount = loaded
             }
+            dbStats = withContext(Dispatchers.IO) { SignatureDbManager.getStorageStats(this@MainActivity) }
         }
 
         refreshAll()
@@ -197,6 +204,7 @@ class MainActivity : ComponentActivity() {
                     isAgentRunning = isAgentRunning,
                     onRunAiAgent = { targetFile -> runSecurityAgent(targetFile) },
                     onExecuteAgentAction = { action -> handleAgentAction(action) },
+                    dbStats = dbStats,
                     iocRuleCount = iocRuleCount,
                     iocRulesUpdated = iocRulesUpdated,
                     isUpdatingIoc = isUpdatingIoc,
@@ -267,6 +275,7 @@ class MainActivity : ComponentActivity() {
                 prefs.feedLastUpdated = stamp
                 prefs.feedDomainCount = result.domainCount
                 prefs.lastFeedDelta = delta
+                dbStats = withContext(Dispatchers.IO) { SignatureDbManager.getStorageStats(this@MainActivity) }
             }
             isUpdatingFeeds = false
         }
@@ -348,6 +357,7 @@ class MainActivity : ComponentActivity() {
                 iocRulesUpdated = updatedLabel
                 prefs.iocRuleCount = result.ruleCount
                 prefs.iocRulesUpdated = updatedLabel
+                dbStats = withContext(Dispatchers.IO) { SignatureDbManager.getStorageStats(this@MainActivity) }
             }
             isUpdatingIoc = false
         }

@@ -116,6 +116,7 @@ import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
+import com.sentineldroid.security.scanner.SignatureDbStats
 import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
 import com.sentineldroid.security.ui.theme.LaserScanOverlay
 import com.sentineldroid.security.ui.theme.PulseStatusDot
@@ -161,6 +162,7 @@ fun MainScreen(
     isAgentRunning: Boolean,
     onRunAiAgent: (FileScanResult?) -> Unit,
     onExecuteAgentAction: (AgentAction) -> Unit,
+    dbStats: SignatureDbStats,
     iocRuleCount: Int,
     iocRulesUpdated: String,
     isUpdatingIoc: Boolean,
@@ -305,6 +307,7 @@ fun MainScreen(
                         result = fileScanResult,
                         isScanning = isScanningFile,
                         isCheckingVt = isCheckingVt,
+                        dbStats = dbStats,
                         iocRuleCount = iocRuleCount,
                         iocRulesUpdated = iocRulesUpdated,
                         isUpdatingIoc = isUpdatingIoc,
@@ -397,7 +400,7 @@ private fun OverviewHeroScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "SENTINELDROID V8",
+                        text = "SENTINELDROID V9",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -1337,6 +1340,7 @@ private fun ScannerWorkbenchScreen(
     result: FileScanResult?,
     isScanning: Boolean,
     isCheckingVt: Boolean,
+    dbStats: SignatureDbStats,
     iocRuleCount: Int,
     iocRulesUpdated: String,
     isUpdatingIoc: Boolean,
@@ -1418,14 +1422,15 @@ private fun ScannerWorkbenchScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "$iocRuleCount luật IOC đang hoạt động",
+                        text = "$iocRuleCount luật IOC • ${dbStats.signatureCount} hash cục bộ (Bloom O(k))",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = SentinelColors.TextPrimary
                     )
                     Text(
-                        text = "Cập nhật từ xa: $iocRulesUpdated",
+                        text = "DB ngoại tuyến: ${"%.2f".format(dbStats.totalOfflineBytes() / (1024.0 * 1024.0))} MB • IOC: $iocRulesUpdated",
                         style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
                         color = SentinelColors.TextSecondary
                     )
                 }
@@ -1490,9 +1495,30 @@ private fun ScannerWorkbenchScreen(
                     EntropyGauge(entropy = result.entropy)
                     HorizontalDivider(color = SentinelColors.DividerHairline)
 
+                    result.signatureHit?.let { hit ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlassSurface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    accentTint = SentinelColors.SignalRed,
+                                    strongRim = true
+                                )
+                                .padding(SentinelSpacing.md)
+                        ) {
+                            Text(
+                                text = "PHÁT HIỆN CHỮ KÝ: $hit",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SentinelColors.SignalRed
+                            )
+                        }
+                    }
+
                     if (result.packageName != null) {
                         KeyValueMonoRow("Package", "${result.packageName} (${result.versionName})")
                     }
+                    KeyValueMonoRow("SHA-1", result.sha1)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1546,6 +1572,18 @@ private fun ScannerWorkbenchScreen(
                     }
                     result.iocFindings.forEach {
                         Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
+                    }
+                }
+            }
+
+            if (result.owaspFindings.isNotEmpty()) {
+                item {
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+                    Spacer(Modifier.height(SentinelSpacing.sm))
+                    Text("OWASP MASTG V2.0.0 (${result.owaspFindings.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
+                    Spacer(Modifier.height(SentinelSpacing.sm))
+                    result.owaspFindings.forEach { f ->
+                        Text("• $f", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
                     }
                 }
             }
@@ -2116,7 +2154,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "8.1")
+    root.put("version", "9.0")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

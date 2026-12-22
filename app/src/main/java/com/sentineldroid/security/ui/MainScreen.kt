@@ -1,50 +1,73 @@
 package com.sentineldroid.security.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
+import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,32 +76,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
-import com.sentineldroid.security.ui.theme.AccentAmber
-import com.sentineldroid.security.ui.theme.AccentBlue
-import com.sentineldroid.security.ui.theme.AccentEmerald
-import com.sentineldroid.security.ui.theme.AccentRed
-import com.sentineldroid.security.ui.theme.BgDark
-import com.sentineldroid.security.ui.theme.BorderMuted
-import com.sentineldroid.security.ui.theme.SurfaceCard
-import com.sentineldroid.security.ui.theme.SurfaceElevated
-import com.sentineldroid.security.ui.theme.TextMuted
-import com.sentineldroid.security.ui.theme.TextPrimary
+import com.sentineldroid.security.ui.theme.SentinelColors
+import com.sentineldroid.security.ui.theme.SentinelSpacing
+import com.sentineldroid.security.vpn.DnsLogEntry
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.FirewallUiState
 import org.json.JSONArray
@@ -99,27 +122,47 @@ fun MainScreen(
     onPickFile: () -> Unit,
     onCheckVirusTotal: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
 
     Scaffold(
-        containerColor = BgDark,
+        containerColor = SentinelColors.BgCanvas,
         bottomBar = {
-            NavigationBar(containerColor = SurfaceCard) {
-                val tabs = listOf(
-                    Triple(0, "Tổng quan", Icons.Rounded.Shield),
-                    Triple(1, "Tường lửa", Icons.Rounded.Dns),
-                    Triple(2, "Ứng dụng", Icons.Rounded.Apps),
-                    Triple(3, "Quét File", Icons.Rounded.FileOpen),
-                    Triple(4, "Hệ thống", Icons.Rounded.Policy)
-                )
-                tabs.forEach { (idx, label, icon) ->
-                    NavigationBarItem(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, maxLines = 1, fontSize = 10.sp) }
+            Column {
+                HorizontalDivider(color = SentinelColors.DividerHairline, thickness = 1.dp)
+                NavigationBar(
+                    containerColor = SentinelColors.SurfaceBar,
+                    tonalElevation = 0.dp
+                ) {
+                    val tabs = listOf(
+                        Triple(0, "Tổng quan", Icons.Rounded.Shield),
+                        Triple(1, "Tường lửa", Icons.Rounded.Dns),
+                        Triple(2, "Ứng dụng", Icons.Rounded.Apps),
+                        Triple(3, "Quét file", Icons.Rounded.FileOpen),
+                        Triple(4, "Hệ thống", Icons.Rounded.Policy)
                     )
+                    tabs.forEach { (idx, label, icon) ->
+                        NavigationBarItem(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            icon = { Icon(icon, contentDescription = label) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = SentinelColors.SignalEmerald,
+                                selectedTextColor = SentinelColors.SignalEmerald,
+                                indicatorColor = SentinelColors.SignalEmerald.copy(alpha = 0.14f),
+                                unselectedIconColor = SentinelColors.TextSecondary,
+                                unselectedTextColor = SentinelColors.TextSecondary
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -129,73 +172,1036 @@ fun MainScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
-                0 -> DashboardTab(
-                    firewallState = firewallState,
-                    postureReport = postureReport,
-                    auditedApps = auditedApps,
-                    onToggleVpn = onToggleVpn,
-                    onRefreshAll = onRefreshAll,
-                    onExportReport = {
-                        val json = buildJsonReport(firewallState, postureReport, auditedApps)
-                        val share = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "SentinelDroid Security Report")
-                            putExtra(Intent.EXTRA_TEXT, json)
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+                },
+                label = "tab_transition"
+            ) { tab ->
+                when (tab) {
+                    0 -> OverviewHeroScreen(
+                        firewallState = firewallState,
+                        postureReport = postureReport,
+                        auditedApps = auditedApps,
+                        onToggleVpn = onToggleVpn,
+                        onRefreshAll = onRefreshAll,
+                        onNavigateTab = { selectedTab = it },
+                        onExportReport = {
+                            val json = buildJsonReport(firewallState, postureReport, auditedApps)
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "SentinelDroid Security Report")
+                                putExtra(Intent.EXTRA_TEXT, json)
+                            }
+                            context.startActivity(Intent.createChooser(share, "Xuất báo cáo JSON"))
                         }
-                        context.startActivity(Intent.createChooser(share, "Xuất báo cáo bảo mật"))
+                    )
+                    1 -> FirewallDashboardScreen(
+                        firewallState = firewallState,
+                        prefs = prefs,
+                        onToggleVpn = onToggleVpn
+                    )
+                    2 -> AppsLedgerScreen(
+                        apps = auditedApps,
+                        isLoading = isAuditingApps,
+                        onRefresh = onRefreshAll
+                    )
+                    3 -> ScannerWorkbenchScreen(
+                        result = fileScanResult,
+                        isScanning = isScanningFile,
+                        isCheckingVt = isCheckingVt,
+                        onPickFile = onPickFile,
+                        onCheckVt = onCheckVirusTotal
+                    )
+                    4 -> SystemChecklistScreen(
+                        report = postureReport,
+                        prefs = prefs,
+                        onRefresh = onRefreshAll
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── TAB 0: HERO CONSOLE (Open canvas, leading-aligned readout, live bar strip) ──
+@Composable
+private fun OverviewHeroScreen(
+    firewallState: FirewallUiState,
+    postureReport: PostureReport,
+    auditedApps: List<AuditedApp>,
+    onToggleVpn: () -> Unit,
+    onRefreshAll: () -> Unit,
+    onNavigateTab: (Int) -> Unit,
+    onExportReport: () -> Unit
+) {
+    val highRiskCount = auditedApps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
+    val sideloadCount = auditedApps.count { it.isSideloaded }
+    val failedChecks = postureReport.checks.filter { !it.passed }
+    val overallScore = ((postureReport.score * 0.6) +
+        (if (firewallState.isRunning) 25 else 5) +
+        (15 - (highRiskCount * 3).coerceAtMost(15))).toInt().coerceIn(0, 100)
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = overallScore / 100f,
+        animationSpec = tween(durationMillis = 300),
+        label = "score_bar"
+    )
+    val signalColor = when {
+        overallScore >= 80 -> SentinelColors.SignalEmerald
+        overallScore >= 55 -> SentinelColors.SignalAmber
+        else -> SentinelColors.SignalRed
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        // Minimal header row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
+                    )
+                    Text(
+                        text = "SENTINELDROID",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Row {
+                    IconButton(onClick = onExportReport, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Xuất báo cáo JSON", tint = SentinelColors.TextSecondary)
                     }
+                    IconButton(onClick = onRefreshAll, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại toàn hệ thống", tint = SentinelColors.TextPrimary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(SentinelSpacing.sm))
+        }
+
+        // Hero numeric readout (leading-aligned, open canvas, zero circle gimmicks)
+        item {
+            Text(
+                text = if (firewallState.isRunning) "Tường lửa đang bảo vệ" else "Tường lửa DNS đang tắt",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+            )
+            Spacer(Modifier.height(SentinelSpacing.xs))
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "$overallScore",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = SentinelColors.TextPrimary
                 )
-                1 -> FirewallTab(
-                    firewallState = firewallState,
-                    prefs = prefs,
-                    onToggleVpn = onToggleVpn
+                Text(
+                    text = "/ 100 điểm an ninh",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SentinelColors.TextSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp)
                 )
-                2 -> AppsTab(
-                    apps = auditedApps,
-                    isLoading = isAuditingApps,
-                    onRefresh = onRefreshAll
+            }
+            Spacer(Modifier.height(SentinelSpacing.md))
+
+            // Thin calibrated progress meter
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(SentinelColors.SurfaceElevated)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedProgress)
+                        .height(6.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(signalColor)
                 )
-                3 -> FileScannerTab(
-                    result = fileScanResult,
-                    isScanning = isScanningFile,
-                    isCheckingVt = isCheckingVt,
-                    onPickFile = onPickFile,
-                    onCheckVt = onCheckVirusTotal
+            }
+            Spacer(Modifier.height(SentinelSpacing.lg))
+
+            // Primary action strip
+            Button(
+                onClick = onToggleVpn,
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                    contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (firewallState.isRunning) "Tắt tường lửa DNS" else "Bật tường lửa DNS cục bộ",
+                    style = MaterialTheme.typography.titleMedium
                 )
-                4 -> PostureSettingsTab(
-                    report = postureReport,
-                    prefs = prefs,
-                    onRefresh = onRefreshAll
+            }
+            Spacer(Modifier.height(SentinelSpacing.xl))
+        }
+
+        // Live 24-slot DNS packet activity bar strip (custom Canvas)
+        item {
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Spacer(Modifier.height(SentinelSpacing.lg))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Lưu lượng DNS gần đây", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
+                Text(
+                    text = "${firewallState.blockedQueries} chặn / ${firewallState.totalQueries} lọc",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SentinelColors.TextSecondary,
+                    fontFamily = FontFamily.Monospace
                 )
+            }
+            Spacer(Modifier.height(SentinelSpacing.md))
+            DnsActivityStrip(
+                logs = firewallState.logs,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clickable { onNavigateTab(1) }
+                    .semantics { contentDescription = "Biểu đồ lưu lượng DNS gần đây, chạm để mở tường lửa" }
+            )
+            Spacer(Modifier.height(SentinelSpacing.lg))
+        }
+
+        // Compact hairline telemetry ledger (replaces 4 equal SaaS stat cards)
+        item {
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            TelemetryLedgerRow(
+                label = "Upstream DNS",
+                value = firewallState.upstreamDns,
+                valueColor = SentinelColors.SignalBlue,
+                onClick = { onNavigateTab(1) }
+            )
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            TelemetryLedgerRow(
+                label = "Ứng dụng rủi ro cao",
+                value = if (highRiskCount > 0) "$highRiskCount ứng dụng" else "Không có",
+                valueColor = if (highRiskCount > 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                onClick = { onNavigateTab(2) }
+            )
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            TelemetryLedgerRow(
+                label = "Ứng dụng cài ngoài (sideload)",
+                value = "$sideloadCount",
+                valueColor = if (sideloadCount > 0) SentinelColors.SignalAmber else SentinelColors.TextPrimary,
+                onClick = { onNavigateTab(2) }
+            )
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Spacer(Modifier.height(SentinelSpacing.section))
+        }
+
+        // Posture advisories section (open list, zero card wrappers)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Cảnh báo thiết bị", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
+                Text(
+                    text = "${failedChecks.size} mục",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                )
+            }
+            Spacer(Modifier.height(SentinelSpacing.sm))
+        }
+
+        if (failedChecks.isEmpty()) {
+            item {
+                Text(
+                    text = "Tất cả kiểm tra an ninh thiết bị đều đạt.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SentinelColors.SignalEmerald,
+                    modifier = Modifier.padding(vertical = SentinelSpacing.md)
+                )
+            }
+        } else {
+            items(failedChecks, key = { it.title }) { check ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateTab(4) }
+                        .padding(vertical = SentinelSpacing.md),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = SentinelColors.SignalAmber,
+                        modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                    )
+                    Spacer(Modifier.width(SentinelSpacing.md))
+                    Column(Modifier.weight(1f)) {
+                        Text(check.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = SentinelColors.TextPrimary)
+                        Text(check.status, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
+                    }
+                }
+                HorizontalDivider(color = SentinelColors.DividerHairline)
             }
         }
     }
 }
 
 @Composable
-private fun DashboardTab(
-    firewallState: FirewallUiState,
-    postureReport: PostureReport,
-    auditedApps: List<AuditedApp>,
-    onToggleVpn: () -> Unit,
-    onRefreshAll: () -> Unit,
-    onExportReport: () -> Unit
+private fun DnsActivityStrip(logs: List<DnsLogEntry>, modifier: Modifier = Modifier) {
+    val recent = remember(logs) { logs.take(24).reversed() }
+    Canvas(modifier = modifier) {
+        val barCount = 24
+        val gap = 4.dp.toPx()
+        val barWidth = (size.width - gap * (barCount - 1)) / barCount
+        for (i in 0 until barCount) {
+            val x = i * (barWidth + gap)
+            val entry = recent.getOrNull(i)
+            val color = when {
+                entry == null -> SentinelColors.SurfaceElevated
+                entry.blocked -> SentinelColors.SignalRed
+                else -> SentinelColors.SignalEmerald
+            }
+            val barHeight = when {
+                entry == null -> size.height * 0.22f
+                entry.blocked -> size.height * 0.92f
+                else -> size.height * 0.52f
+            }
+            val y = size.height - barHeight
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, y),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryLedgerRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+    onClick: () -> Unit
 ) {
-    val highRiskCount = auditedApps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
-    val sideloadCount = auditedApps.count { it.isSideloaded }
-    val overallScore = ((postureReport.score * 0.6) +
-        (if (firewallState.isRunning) 25 else 5) +
-        (15 - (highRiskCount * 3).coerceAtMost(15))).toInt().coerceIn(0, 100)
-    val scoreColor = when {
-        overallScore >= 80 -> AccentEmerald
-        overallScore >= 55 -> AccentAmber
-        else -> AccentRed
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = SentinelSpacing.md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextSecondary)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace,
+            color = valueColor
+        )
+    }
+}
+
+// ── TAB 1: FIREWALL DASHBOARD (Dense dmesg-style DNS stream + rules) ─────────
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FirewallDashboardScreen(
+    firewallState: FirewallUiState,
+    prefs: SentinelPrefs,
+    onToggleVpn: () -> Unit
+) {
+    var domainInput by remember { mutableStateOf("") }
+    var customDomains by remember { mutableStateOf(prefs.getCustomBlockedDomains().sorted()) }
+    var selectedDns by remember { mutableStateOf(prefs.upstreamDns) }
+    var logFilter by rememberSaveable { mutableIntStateOf(0) } // 0=All, 1=Blocked, 2=Allowed
+
+    val filteredLogs = remember(firewallState.logs, logFilter) {
+        when (logFilter) {
+            1 -> firewallState.logs.filter { it.blocked }
+            2 -> firewallState.logs.filter { !it.blocked }
+            else -> firewallState.logs
+        }
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        // Header + compact power action
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Tường lửa DNS", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                    Text(
+                        text = if (firewallState.isRunning) "Đang lọc qua $selectedDns" else "Chưa kích hoạt",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.TextSecondary,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Button(
+                    onClick = onToggleVpn,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                        contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(if (firewallState.isRunning) "Dừng" else "Bật", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Spacer(Modifier.height(SentinelSpacing.lg))
+        }
+
+        // Upstream DNS radio hairline rows
+        item {
+            Text("MÁY CHỦ DNS", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+            Spacer(Modifier.height(SentinelSpacing.xs))
+            SentinelPrefs.DNS_PRESETS.forEach { (ip, label) ->
+                val isSelected = selectedDns == ip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            selectedDns = ip
+                            prefs.upstreamDns = ip
+                        }
+                        .padding(vertical = SentinelSpacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = if (isSelected) "Đang chọn" else null,
+                            tint = if (isSelected) SentinelColors.SignalEmerald else Color.Transparent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) SentinelColors.TextPrimary else SentinelColors.TextSecondary
+                        )
+                    }
+                    Text(ip, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
+                }
+                HorizontalDivider(color = SentinelColors.DividerHairline)
+            }
+            Spacer(Modifier.height(SentinelSpacing.xl))
+        }
+
+        // Inline custom block input
+        item {
+            Text("LUẬT TỰ CHẶN", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            ) {
+                OutlinedTextField(
+                    value = domainInput,
+                    onValueChange = { domainInput = it },
+                    label = { Text("Tên miền cần chặn", style = MaterialTheme.typography.labelMedium) },
+                    placeholder = { Text("tracker.example.com", style = MaterialTheme.typography.bodyMedium) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = SentinelColors.SignalEmerald,
+                        unfocusedBorderColor = SentinelColors.DividerHairline,
+                        focusedTextColor = SentinelColors.TextPrimary,
+                        unfocusedTextColor = SentinelColors.TextPrimary
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        if (domainInput.isNotBlank()) {
+                            prefs.addCustomBlockedDomain(domainInput)
+                            customDomains = prefs.getCustomBlockedDomains().sorted()
+                            domainInput = ""
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Thêm")
+                }
+            }
+            if (customDomains.isNotEmpty()) {
+                Spacer(Modifier.height(SentinelSpacing.sm))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+                ) {
+                    customDomains.forEach { d ->
+                        Surface(
+                            color = SentinelColors.SignalRed.copy(alpha = 0.14f),
+                            shape = MaterialTheme.shapes.extraSmall
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clickable {
+                                        prefs.removeCustomBlockedDomain(d)
+                                        customDomains = prefs.getCustomBlockedDomains().sorted()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(d, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalRed, fontFamily = FontFamily.Monospace)
+                                Icon(Icons.Rounded.Close, contentDescription = "Xóa $d", tint = SentinelColors.SignalRed, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(SentinelSpacing.xl))
+        }
+
+        // Log stream header & filters
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("NHẬT KÝ GÓI TIN (${filteredLogs.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                IconButton(onClick = { FirewallState.clearLogs() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa nhật ký DNS", tint = SentinelColors.TextSecondary)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+                FilterChip(
+                    selected = logFilter == 0,
+                    onClick = { logFilter = 0 },
+                    label = { Text("Tất cả", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+                FilterChip(
+                    selected = logFilter == 1,
+                    onClick = { logFilter = 1 },
+                    label = { Text("Đã chặn", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+                FilterChip(
+                    selected = logFilter == 2,
+                    onClick = { logFilter = 2 },
+                    label = { Text("Cho phép", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+            }
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+        }
+
+        if (filteredLogs.isEmpty()) {
+            item {
+                Text(
+                    text = if (firewallState.isRunning) "Chưa có truy vấn DNS nào khớp bộ lọc." else "Bật tường lửa để bắt đầu ghi lưu lượng DNS.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SentinelColors.TextSecondary,
+                    modifier = Modifier.padding(vertical = SentinelSpacing.xl)
+                )
+            }
+        } else {
+            items(filteredLogs, key = { it.id }) { log ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = SentinelSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = log.timestamp,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = log.domain,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (log.blocked) SentinelColors.SignalRed else SentinelColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = log.reason,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .background(
+                                if (log.blocked) SentinelColors.SignalRed.copy(alpha = 0.16f)
+                                else SentinelColors.SignalEmerald.copy(alpha = 0.14f)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (log.blocked) "CHẶN" else "OK",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (log.blocked) SentinelColors.SignalRed else SentinelColors.SignalEmerald
+                        )
+                    }
+                }
+                HorizontalDivider(color = SentinelColors.DividerHairline)
+            }
+        }
+    }
+}
+
+// ── TAB 2: APPS AUDIT LEDGER (Flat hairline rows + risk bar + AnimatedVisibility) ──
+@Composable
+private fun AppsLedgerScreen(
+    apps: List<AuditedApp>,
+    isLoading: Boolean,
+    onRefresh: () -> Unit
+) {
+    val context = LocalContext.current
+    var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0=All, 1=High/Critical, 2=Sideloaded
+    var expandedPkg by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val highCount = remember(apps) { apps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL } }
+    val sideloadCount = remember(apps) { apps.count { it.isSideloaded } }
+    val filtered = remember(apps, filterMode) {
+        when (filterMode) {
+            1 -> apps.filter { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
+            2 -> apps.filter { it.isSideloaded }
+            else -> apps
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Kiểm tra ứng dụng", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại ứng dụng", tint = SentinelColors.SignalEmerald)
+                }
+            }
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+                FilterChip(
+                    selected = filterMode == 0,
+                    onClick = { filterMode = 0 },
+                    label = { Text("Tất cả (${apps.size})", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+                FilterChip(
+                    selected = filterMode == 1,
+                    onClick = { filterMode = 1 },
+                    label = { Text("Rủi ro ($highCount)", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+                FilterChip(
+                    selected = filterMode == 2,
+                    onClick = { filterMode = 2 },
+                    label = { Text("Sideload ($sideloadCount)", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+            }
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+        }
+
+        if (isLoading) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = SentinelColors.SignalEmerald)
+                }
+            }
+        } else if (filtered.isEmpty()) {
+            item {
+                Text(
+                    text = "Không có ứng dụng nào trong nhóm lọc này.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SentinelColors.TextSecondary,
+                    modifier = Modifier.padding(vertical = SentinelSpacing.xl)
+                )
+            }
+        } else {
+            items(filtered, key = { it.packageName }) { app ->
+                val color = riskColor(app.riskLevel)
+                val expanded = expandedPkg == app.packageName
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expandedPkg = if (expanded) null else app.packageName }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = SentinelSpacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Slim vertical risk indicator strip (no noisy square icon chips)
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(36.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(color)
+                        )
+                        Spacer(Modifier.width(SentinelSpacing.md))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = app.appName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SentinelColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${app.riskLevel.label} • ${app.installer}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SentinelColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(SentinelSpacing.sm))
+                        Text(
+                            text = "${app.riskScore}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = color
+                        )
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (expanded) "Thu gọn" else "Mở rộng",
+                            tint = SentinelColors.TextSecondary,
+                            modifier = Modifier.padding(start = 4.dp).size(20.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(visible = expanded) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(SentinelColors.SurfaceBar)
+                                .padding(SentinelSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = app.packageName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = SentinelColors.SignalBlue
+                            )
+                            app.reasons.forEach { reason ->
+                                Text("• $reason", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalAmber)
+                            }
+                            if (app.riskyPermissions.isNotEmpty()) {
+                                Text(
+                                    text = "Quyền nhạy cảm: ${app.riskyPermissions.joinToString(", ")}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SentinelColors.TextPrimary
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { copyText(context, "APK SHA-256", app.apkSha256) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "SHA-256: ${app.apkSha256.take(24)}...",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = SentinelColors.TextSecondary
+                                )
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép SHA-256", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+                }
+            }
+        }
+    }
+}
+
+// ── TAB 3: FILE SCANNER WORKBENCH (Focused Task + Canvas Entropy Gauge) ──────
+@Composable
+private fun ScannerWorkbenchScreen(
+    result: FileScanResult?,
+    isScanning: Boolean,
+    isCheckingVt: Boolean,
+    onPickFile: () -> Unit,
+    onCheckVt: () -> Unit
+) {
+    val context = LocalContext.current
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.lg)
+    ) {
+        item {
+            Text("Quét APK trước khi cài", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+            Spacer(Modifier.height(SentinelSpacing.xs))
+            Text(
+                text = "Phân tích tĩnh SHA-256, độ hỗn loạn Entropy, payload ẩn và IOC trong bộ nhớ máy.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SentinelColors.TextSecondary
+            )
+            Spacer(Modifier.height(SentinelSpacing.lg))
+
+            // Clean dropzone picker target
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .background(SentinelColors.SurfaceBar)
+                    .border(1.dp, SentinelColors.DividerHairline, MaterialTheme.shapes.large)
+                    .clickable(enabled = !isScanning, onClick = onPickFile)
+                    .padding(SentinelSpacing.xl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FileOpen,
+                    contentDescription = null,
+                    tint = SentinelColors.SignalEmerald,
+                    modifier = Modifier.size(28.dp)
+                )
+                Text(
+                    text = if (isScanning) "Đang phân tích file..." else "Chọn file .apk hoặc archive",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SentinelColors.TextPrimary
+                )
+                Text(
+                    text = "Chạm để mở trình chọn file Android",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SentinelColors.TextSecondary
+                )
+            }
+        }
+
+        if (isScanning) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(SentinelSpacing.xl), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = SentinelColors.SignalEmerald)
+                }
+            }
+        } else if (result != null) {
+            val color = riskColor(result.riskLevel)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(result.fileName, style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${result.riskLevel.label} • ${result.fileSizeBytes / 1024} KB",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = color
+                            )
+                        }
+                        Text(
+                            text = "${result.riskScore}/100",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = FontFamily.Monospace,
+                            color = color
+                        )
+                    }
+
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+
+                    // Real Shannon Entropy Gauge on Canvas
+                    EntropyGauge(entropy = result.entropy)
+
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+
+                    if (result.packageName != null) {
+                        KeyValueMonoRow("Package", "${result.packageName} (${result.versionName})")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { copyText(context, "SHA-256", result.sha256) }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("SHA-256", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                            Text(result.sha256, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.TextPrimary)
+                        }
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép SHA-256", tint = SentinelColors.SignalBlue, modifier = Modifier.size(18.dp))
+                    }
+
+                    OutlinedButton(
+                        onClick = onCheckVt,
+                        enabled = !isCheckingVt,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isCheckingVt) "Đang tra VirusTotal..." else "Tra hash trên VirusTotal API")
+                    }
+
+                    result.virusTotalSummary?.let { summary ->
+                        Text(summary, style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalBlue)
+                    }
+                }
+            }
+
+            if (result.suspiciousEntries.isNotEmpty() || result.iocFindings.isNotEmpty()) {
+                item {
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+                    Spacer(Modifier.height(SentinelSpacing.sm))
+                    Text("DẤU HIỆU BẤT THƯỜNG", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
+                    Spacer(Modifier.height(SentinelSpacing.sm))
+                    result.suspiciousEntries.forEach {
+                        Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalRed)
+                    }
+                    result.iocFindings.forEach {
+                        Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
+                    }
+                }
+            }
+
+            if (result.declaredPermissions.isNotEmpty()) {
+                item {
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+                    Spacer(Modifier.height(SentinelSpacing.sm))
+                    Text("QUYỀN KHAI BÁO (${result.declaredPermissions.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                    Spacer(Modifier.height(SentinelSpacing.sm))
+                    result.declaredPermissions.take(25).forEach { p ->
+                        Text(
+                            text = p.removePrefix("android.permission."),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntropyGauge(entropy: Double) {
+    val ratio by animateFloatAsState(
+        targetValue = (entropy / 8.0).toFloat().coerceIn(0f, 1f),
+        animationSpec = tween(300),
+        label = "entropy_meter"
+    )
+    val isHighEntropy = entropy > 7.65
+    val barColor = if (isHighEntropy) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
+
+    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Shannon Entropy", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+            Text(
+                text = "${"%.2f".format(entropy)} / 8.00${if (isHighEntropy) " (Nghi nén/mã hóa)" else ""}",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                color = barColor
+            )
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+        ) {
+            drawRoundRect(
+                color = SentinelColors.SurfaceElevated,
+                size = size,
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            )
+            drawRoundRect(
+                color = barColor,
+                size = Size(size.width * ratio, size.height),
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            )
+            // 7.65/8.0 packed-payload threshold marker
+            val thresholdX = size.width * (7.65f / 8.0f)
+            drawLine(
+                color = SentinelColors.SignalRed,
+                start = Offset(thresholdX, 0f),
+                end = Offset(thresholdX, size.height),
+                strokeWidth = 2.dp.toPx()
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeyValueMonoRow(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
+    }
+}
+
+// ── TAB 4: SYSTEM POSTURE CHECKLIST & SETTINGS ───────────────────────────────
+@Composable
+private fun SystemChecklistScreen(
+    report: PostureReport,
+    prefs: SentinelPrefs,
+    onRefresh: () -> Unit
+) {
+    var apiKey by remember { mutableStateOf(prefs.virusTotalApiKey) }
+    var showKey by remember { mutableStateOf(false) }
+    var savedMsg by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item {
             Row(
@@ -204,523 +1210,123 @@ private fun DashboardTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("SentinelDroid", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Text("Phòng thủ hạ tầng Android 10+", fontSize = 12.sp, color = TextMuted)
-                }
-                Row {
-                    IconButton(onClick = onExportReport) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Export", tint = AccentBlue)
-                    }
-                    IconButton(onClick = onRefreshAll) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = TextPrimary)
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                border = BorderStroke(1.dp, scoreColor.copy(alpha = 0.45f)),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .background(scoreColor.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "$overallScore",
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = scoreColor
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
+                    Text("Hệ thống", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
                     Text(
-                        text = if (firewallState.isRunning) "Tường lửa DNS ĐANG BẬT" else "Tường lửa DNS đang tắt",
-                        color = if (firewallState.isRunning) AccentEmerald else AccentAmber,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
+                        text = "Điểm tư thế thiết bị: ${report.score}/100",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.TextSecondary
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = onToggleVpn,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (firewallState.isRunning) AccentRed else AccentEmerald
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Kiểm tra lại", tint = SentinelColors.SignalEmerald)
+                }
+            }
+            Spacer(Modifier.height(SentinelSpacing.md))
+            Text("KIỂM TRA AN NINH THIẾT BỊ", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+            Spacer(Modifier.height(SentinelSpacing.xs))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+        }
+
+        items(report.checks, key = { it.title }) { item ->
+            val color = if (item.passed) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = SentinelSpacing.md),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = if (item.passed) Icons.Rounded.Check else Icons.Rounded.WarningAmber,
+                    contentDescription = if (item.passed) "Đạt" else "Cảnh báo",
+                    tint = color,
+                    modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                )
+                Spacer(Modifier.width(SentinelSpacing.md))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(Icons.Rounded.Security, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (firewallState.isRunning) "Tắt tường lửa DNS" else "Bật tường lửa DNS cục bộ",
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = SentinelColors.TextPrimary, modifier = Modifier.weight(1f))
+                        Text(item.status, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = FontFamily.Monospace)
                     }
+                    Spacer(Modifier.height(2.dp))
+                    Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
                 }
             }
+            HorizontalDivider(color = SentinelColors.DividerHairline)
         }
 
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("DNS đã chặn", "${firewallState.blockedQueries}", AccentEmerald, Modifier.weight(1f))
-                StatCard("DNS đã lọc", "${firewallState.totalQueries}", AccentBlue, Modifier.weight(1f))
-            }
-        }
-
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("App rủi ro cao", "$highRiskCount", if (highRiskCount > 0) AccentRed else AccentEmerald, Modifier.weight(1f))
-                StatCard("App sideload", "$sideloadCount", if (sideloadCount > 0) AccentAmber else AccentEmerald, Modifier.weight(1f))
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                border = BorderStroke(1.dp, BorderMuted),
+            Spacer(Modifier.height(SentinelSpacing.xl))
+            Text("CẤU HÌNH VIRUSTOTAL API", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = {
+                    apiKey = it
+                    savedMsg = false
+                },
+                label = { Text("API Key (tùy chọn)", style = MaterialTheme.typography.labelMedium) },
+                singleLine = true,
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showKey = !showKey }) {
+                        Icon(
+                            imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (showKey) "Ẩn API Key" else "Hiện API Key",
+                            tint = SentinelColors.TextSecondary
+                        )
+                    }
+                },
+                shape = MaterialTheme.shapes.medium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SentinelColors.SignalEmerald,
+                    unfocusedBorderColor = SentinelColors.DividerHairline,
+                    focusedTextColor = SentinelColors.TextPrimary,
+                    unfocusedTextColor = SentinelColors.TextPrimary
+                ),
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tình trạng máy", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    postureReport.checks.filter { !it.passed }.let { issues ->
-                        if (issues.isEmpty()) {
-                            Text("Không phát hiện cảnh báo an ninh nghiêm trọng.", color = AccentEmerald, fontSize = 13.sp)
-                        } else {
-                            issues.forEach { item ->
-                                Text("• ${item.title}: ${item.status}", color = AccentAmber, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirewallTab(
-    firewallState: FirewallUiState,
-    prefs: SentinelPrefs,
-    onToggleVpn: () -> Unit
-) {
-    var domainInput by remember { mutableStateOf("") }
-    var customDomains by remember { mutableStateOf(prefs.getCustomBlockedDomains().sorted()) }
-    var selectedDns by remember { mutableStateOf(prefs.upstreamDns) }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Tường lửa DNS cục bộ", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Text("Upstream: $selectedDns", fontSize = 12.sp, color = TextMuted)
-                }
-                Button(
-                    onClick = onToggleVpn,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (firewallState.isRunning) AccentRed else AccentEmerald
-                    )
-                ) {
-                    Text(if (firewallState.isRunning) "Dừng" else "Bật")
-                }
-            }
-        }
-
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceCard), border = BorderStroke(1.dp, BorderMuted)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Chọn DNS bảo mật", fontWeight = FontWeight.SemiBold, color = TextPrimary, fontSize = 13.sp)
-                    SentinelPrefs.DNS_PRESETS.forEach { (ip, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selectedDns == ip) SurfaceElevated else Color.Transparent)
-                                .clickable {
-                                    selectedDns = ip
-                                    prefs.upstreamDns = ip
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(label, color = TextPrimary, fontSize = 13.sp)
-                            Text(ip, color = AccentBlue, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceCard), border = BorderStroke(1.dp, BorderMuted)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Thêm tên miền tự chặn", fontWeight = FontWeight.SemiBold, color = TextPrimary, fontSize = 13.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = domainInput,
-                            onValueChange = { domainInput = it },
-                            placeholder = { Text("vd: evil-tracker.com", fontSize = 12.sp) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(onClick = {
-                            if (domainInput.isNotBlank()) {
-                                prefs.addCustomBlockedDomain(domainInput)
-                                customDomains = prefs.getCustomBlockedDomains().sorted()
-                                domainInput = ""
-                            }
-                        }) {
-                            Text("Chặn")
-                        }
-                    }
-                    customDomains.forEach { d ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(d, color = AccentRed, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                            IconButton(
-                                onClick = {
-                                    prefs.removeCustomBlockedDomain(d)
-                                    customDomains = prefs.getCustomBlockedDomains().sorted()
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = TextMuted, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Nhật ký truy vấn DNS (${firewallState.logs.size})", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                IconButton(onClick = { FirewallState.clearLogs() }) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = TextMuted)
-                }
-            }
-        }
-
-        items(firewallState.logs, key = { it.id }) { log ->
-            Surface(
-                color = SurfaceCard,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (log.blocked) AccentRed.copy(alpha = 0.4f) else BorderMuted),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            log.domain,
-                            color = if (log.blocked) AccentRed else TextPrimary,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text("${log.timestamp} • ${log.reason}", color = TextMuted, fontSize = 11.sp)
-                    }
-                    Text(
-                        if (log.blocked) "CHẶN" else "OK",
-                        color = if (log.blocked) AccentRed else AccentEmerald,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppsTab(
-    apps: List<AuditedApp>,
-    isLoading: Boolean,
-    onRefresh: () -> Unit
-) {
-    var filterMode by remember { mutableIntStateOf(0) } // 0=All, 1=High/Critical, 2=Sideloaded
-    var expandedPkg by remember { mutableStateOf<String?>(null) }
-
-    val filtered = when (filterMode) {
-        1 -> apps.filter { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
-        2 -> apps.filter { it.isSideloaded }
-        else -> apps
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Kiểm tra ứng dụng (${filtered.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Scan", tint = AccentEmerald)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = filterMode == 0, onClick = { filterMode = 0 }, label = { Text("Tất cả") })
-                FilterChip(selected = filterMode == 1, onClick = { filterMode = 1 }, label = { Text("Rủi ro cao") })
-                FilterChip(selected = filterMode == 2, onClick = { filterMode = 2 }, label = { Text("Sideload") })
-            }
-        }
-
-        if (isLoading) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentEmerald)
-                }
-            }
-        } else {
-            items(filtered, key = { it.packageName }) { app ->
-                val color = riskColor(app.riskLevel)
-                val expanded = expandedPkg == app.packageName
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { expandedPkg = if (expanded) null else app.packageName }
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) {
-                                Text(app.appName, color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.packageName, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            }
-                            Text("${app.riskScore}/100", color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                        Text(
-                            "${app.riskLevel.label} • Nguồn: ${app.installer}",
-                            color = color,
-                            fontSize = 12.sp
-                        )
-                        if (expanded) {
-                            Spacer(Modifier.height(4.dp))
-                            if (app.reasons.isNotEmpty()) {
-                                app.reasons.forEach { Text("• $it", color = AccentAmber, fontSize = 11.sp) }
-                            }
-                            if (app.riskyPermissions.isNotEmpty()) {
-                                Text("Quyền nhạy cảm: ${app.riskyPermissions.joinToString(", ")}", color = TextPrimary, fontSize = 11.sp)
-                            }
-                            Text("APK SHA-256: ${app.apkSha256.take(28)}...", color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                            Text("Cert SHA-256: ${app.certSha256.take(28)}...", color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FileScannerTab(
-    result: FileScanResult?,
-    isScanning: Boolean,
-    isCheckingVt: Boolean,
-    onPickFile: () -> Unit,
-    onCheckVt: () -> Unit
-) {
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text("Quét APK / File trước khi cài", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Text("Tính SHA-256, độ hỗn loạn Entropy, soi IOC & payload ẩn trong APK.", fontSize = 12.sp, color = TextMuted)
-            Spacer(Modifier.height(10.dp))
+            )
+            Spacer(Modifier.height(SentinelSpacing.sm))
             Button(
-                onClick = onPickFile,
-                enabled = !isScanning,
-                modifier = Modifier.fillMaxWidth()
+                onClick = {
+                    prefs.virusTotalApiKey = apiKey
+                    savedMsg = true
+                },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
-                Icon(Icons.Rounded.FileOpen, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (isScanning) "Đang phân tích..." else "Chọn file / APK để quét")
+                Text("Lưu API Key cục bộ")
             }
-        }
-
-        if (isScanning) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentEmerald)
-                }
-            }
-        } else if (result != null) {
-            val color = riskColor(result.riskLevel)
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    border = BorderStroke(1.dp, color.copy(alpha = 0.5f))
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(result.fileName, color = TextPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${result.riskScore}/100", color = color, fontWeight = FontWeight.ExtraBold)
-                        }
-                        Text("Mức rủi ro: ${result.riskLevel.label}", color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Kích thước: ${result.fileSizeBytes / 1024} KB • Entropy: ${"%.2f".format(result.entropy)} / 8.0", color = TextMuted, fontSize = 12.sp)
-                        if (result.packageName != null) {
-                            Text("Package: ${result.packageName} (${result.versionName})", color = AccentBlue, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                        }
-                        Text("SHA-256: ${result.sha256}", color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                        Text("MD5: ${result.md5}", color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedButton(
-                            onClick = onCheckVt,
-                            enabled = !isCheckingVt,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (isCheckingVt) "Đang hỏi VirusTotal..." else "Tra hash trên VirusTotal API")
-                        }
-                        result.virusTotalSummary?.let {
-                            Text(it, color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-
-            if (result.suspiciousEntries.isNotEmpty() || result.iocFindings.isNotEmpty()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceCard), border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.4f))) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("Dấu hiệu bất thường phát hiện", fontWeight = FontWeight.SemiBold, color = AccentAmber)
-                            result.suspiciousEntries.forEach { Text("• $it", color = AccentRed, fontSize = 12.sp) }
-                            result.iocFindings.forEach { Text("• $it", color = TextPrimary, fontSize = 12.sp) }
-                        }
-                    }
-                }
-            }
-
-            if (result.declaredPermissions.isNotEmpty()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceCard), border = BorderStroke(1.dp, BorderMuted)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Quyền khai báo (${result.declaredPermissions.size})", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                            result.declaredPermissions.take(25).forEach { p ->
-                                Text("• ${p.removePrefix("android.permission.")}", color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-                    }
-                }
+            if (savedMsg) {
+                Spacer(Modifier.height(SentinelSpacing.xs))
+                Text("Đã lưu khóa an toàn trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
             }
         }
     }
 }
 
 @Composable
-private fun PostureSettingsTab(
-    report: PostureReport,
-    prefs: SentinelPrefs,
-    onRefresh: () -> Unit
-) {
-    var apiKey by remember { mutableStateOf(prefs.virusTotalApiKey) }
-    var savedMsg by remember { mutableStateOf(false) }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("An ninh thiết bị (${report.score}/100)", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Recheck", tint = AccentEmerald)
-                }
-            }
-        }
-
-        items(report.checks) { item ->
-            val icon = if (item.passed) Icons.Rounded.CheckCircle else Icons.Rounded.Warning
-            val color = if (item.passed) AccentEmerald else AccentAmber
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("${item.title} — ${item.status}", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(item.detail, color = TextMuted, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        item {
-            Spacer(Modifier.height(6.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceCard), border = BorderStroke(1.dp, BorderMuted)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("VirusTotal API Key (tùy chọn)", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    OutlinedTextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it; savedMsg = false },
-                        placeholder = { Text("Dán API Key miễn phí từ virustotal.com", fontSize = 12.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(onClick = {
-                        prefs.virusTotalApiKey = apiKey
-                        savedMsg = true
-                    }) {
-                        Text("Lưu API Key")
-                    }
-                    if (savedMsg) Text("Đã lưu API Key cục bộ trên máy.", color = AccentEmerald, fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-        border = BorderStroke(1.dp, BorderMuted),
-        modifier = modifier
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = color)
-            Text(label, fontSize = 12.sp, color = TextMuted)
-        }
-    }
-}
+private fun sentinelChipColors() = FilterChipDefaults.filterChipColors(
+    containerColor = SentinelColors.SurfaceBar,
+    selectedContainerColor = SentinelColors.SignalEmerald.copy(alpha = 0.16f),
+    selectedLabelColor = SentinelColors.SignalEmerald,
+    labelColor = SentinelColors.TextSecondary
+)
 
 private fun riskColor(level: RiskLevel): Color = when (level) {
-    RiskLevel.LOW -> AccentEmerald
-    RiskLevel.MEDIUM -> AccentBlue
-    RiskLevel.HIGH -> AccentAmber
-    RiskLevel.CRITICAL -> AccentRed
+    RiskLevel.LOW -> SentinelColors.SignalEmerald
+    RiskLevel.MEDIUM -> SentinelColors.SignalBlue
+    RiskLevel.HIGH -> SentinelColors.SignalAmber
+    RiskLevel.CRITICAL -> SentinelColors.SignalRed
+}
+
+private fun copyText(context: Context, label: String, text: String) {
+    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    cb?.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "Đã sao chép $label", Toast.LENGTH_SHORT).show()
 }
 
 private fun buildJsonReport(

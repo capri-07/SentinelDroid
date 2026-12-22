@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -112,6 +113,8 @@ import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
+import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
+import com.sentineldroid.security.ui.theme.liquidGlassSurface
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.vpn.DnsLogEntry
@@ -163,13 +166,24 @@ fun MainScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
 
+    LiquidGlassBackdrop {
     Scaffold(
-        containerColor = SentinelColors.BgCanvas,
+        containerColor = Color.Transparent,
         bottomBar = {
-            Column {
-                HorizontalDivider(color = SentinelColors.DividerHairline, thickness = 1.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SentinelSpacing.md, vertical = SentinelSpacing.sm)
+                    .liquidGlassSurface(
+                        shape = RoundedCornerShape(28.dp),
+                        accentTint = SentinelColors.SignalEmerald,
+                        topAlpha = 0.16f,
+                        bottomAlpha = 0.06f,
+                        strongRim = true
+                    )
+            ) {
                 NavigationBar(
-                    containerColor = SentinelColors.SurfaceBar,
+                    containerColor = Color.Transparent,
                     tonalElevation = 0.dp
                 ) {
                     val tabs = listOf(
@@ -315,6 +329,7 @@ fun MainScreen(
             }
         }
     }
+    }
 }
 
 // ── TAB 0: HERO CONSOLE ──────────────────────────────────────────────────────
@@ -372,7 +387,7 @@ private fun OverviewHeroScreen(
                             .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
                     )
                     Text(
-                        text = "SENTINELDROID V6",
+                        text = "SENTINELDROID V7",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -391,6 +406,18 @@ private fun OverviewHeroScreen(
         }
 
         item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(
+                        shape = MaterialTheme.shapes.large,
+                        accentTint = signalColor,
+                        topAlpha = 0.15f,
+                        bottomAlpha = 0.05f,
+                        strongRim = true
+                    )
+                    .padding(SentinelSpacing.lg)
+            ) {
             Text(
                 text = if (firewallState.isRunning) "Tường lửa đang bảo vệ" else "Tường lửa DNS đang tắt",
                 style = MaterialTheme.typography.titleMedium,
@@ -449,6 +476,7 @@ private fun OverviewHeroScreen(
                     text = if (firewallState.isRunning) "Tắt tường lửa DNS" else "Bật tường lửa DNS cục bộ",
                     style = MaterialTheme.typography.titleMedium
                 )
+            }
             }
             Spacer(Modifier.height(SentinelSpacing.md))
             AiAgentSection(
@@ -1330,9 +1358,13 @@ private fun ScannerWorkbenchScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
-                    .background(SentinelColors.SurfaceBar)
-                    .border(1.dp, SentinelColors.DividerHairline, MaterialTheme.shapes.large)
+                    .liquidGlassSurface(
+                        shape = MaterialTheme.shapes.large,
+                        accentTint = SentinelColors.SignalEmerald,
+                        topAlpha = 0.16f,
+                        bottomAlpha = 0.05f,
+                        strongRim = true
+                    )
                     .clickable(enabled = !isScanning, onClick = onPickFile)
                     .padding(SentinelSpacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1712,9 +1744,13 @@ private fun AiAgentSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(SentinelColors.SurfaceBar)
-            .border(1.dp, SentinelColors.DividerHairline, MaterialTheme.shapes.medium)
+            .liquidGlassSurface(
+                shape = MaterialTheme.shapes.large,
+                accentTint = SentinelColors.SignalBlue,
+                topAlpha = 0.15f,
+                bottomAlpha = 0.05f,
+                strongRim = true
+            )
             .padding(SentinelSpacing.md),
         verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
     ) {
@@ -2036,7 +2072,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "6.0")
+    root.put("version", "7.0")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

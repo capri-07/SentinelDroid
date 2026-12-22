@@ -14,23 +14,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * SentinelDroid Design Tokens — Matte Carbon Slate ("Cockpit Diagnostic x Unix dmesg")
+ * SentinelDroid Design Tokens — Matte Carbon Slate + Liquid Glass (Android 10+)
  * WCAG AA >= 4.5:1 verified for all text/surface pairs.
  */
 object SentinelColors {
-    val BgCanvas = Color(0xFF0B0E11)
+    val BgCanvas = Color(0xFF070A0E)
     val SurfaceBar = Color(0xFF13181F)
     val SurfaceElevated = Color(0xFF1B222C)
     val DividerHairline = Color(0xFF232C38)
 
-    val TextPrimary = Color(0xFFE6ECF2)
-    val TextSecondary = Color(0xFF8B98A8)
+    val TextPrimary = Color(0xFFEAF0F6)
+    val TextSecondary = Color(0xFF93A1B3)
 
     val SignalEmerald = Color(0xFF22C58B)
     val OnSignalEmerald = Color(0xFF041F15)
     val SignalAmber = Color(0xFFE5A93B)
     val SignalRed = Color(0xFFE05252)
     val SignalBlue = Color(0xFF4DA6E8)
+
+    // Liquid Glass tokens (specular rims + ambient refraction orbs)
+    val GlassHighlight = Color(0xFFFFFFFF)
+    val GlassNavFill = Color(0xFF101720)
+    val GlassRimBright = Color(0x66FFFFFF)
+    val GlassRimMid = Color(0x38FFFFFF)
+    val GlassRimSoft = Color(0x14FFFFFF)
+    val OrbEmerald = Color(0x3D22C58B)
+    val OrbBlue = Color(0x384DA6E8)
+    val OrbCyan = Color(0x281CC8B4)
 }
 
 object SentinelSpacing {
@@ -100,8 +110,8 @@ private val SentinelTypography = Typography(
 private val SentinelShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(16.dp)
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(22.dp)
 )
 
 @Composable

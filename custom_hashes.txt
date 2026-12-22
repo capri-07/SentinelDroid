@@ -1,0 +1,2 @@
+# Them moi dong 1 hash MD5 (32), SHA-1 (40), hoac SHA-256 (64) ky tu hex.
+# GitHub Action update-threat-db.yml se tu dong dong goi thanh sentinel_hashes.sntl moi ngay.

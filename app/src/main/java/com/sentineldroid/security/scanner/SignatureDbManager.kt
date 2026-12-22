@@ -126,6 +126,53 @@ object SignatureDbManager {
         }
     }
 
+    const val DEFAULT_BLOOM_DB_URL =
+        "https://github.com/capri-07/SentinelDroid/releases/download/threat-db-latest/sentinel_hashes.sntl"
+
+    /**
+     * Downloads a precompiled SNTL binary Bloom filter from GitHub Releases (supports >100MB CDN files).
+     * Validates magic header & version atomically before swapping into active memory.
+     */
+    fun downloadBloomDb(context: Context, urlStr: String = DEFAULT_BLOOM_DB_URL): Pair<Boolean, String> {
+        val cleanUrl = urlStr.trim()
+        if (!cleanUrl.startsWith("https://")) {
+            return false to "URL Bloom DB phải bắt đầu bằng https://"
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "SentinelDroid-Android/9.1")
+            }
+            if (conn.responseCode !in 200..299) {
+                return false to "Chưa có bản DB trên Releases (HTTP ${conn.responseCode}). Chạy Action Update Threat DB trước."
+            }
+            val tmp = File(context.filesDir, "$BLOOM_FILE.download")
+            conn.inputStream.use { input ->
+                tmp.outputStream().buffered().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            val loaded = SentinelBloomFilter.loadFrom(tmp)
+            if (loaded == null) {
+                tmp.delete()
+                return false to "File tải về không đúng định dạng SNTL v1."
+            }
+            val target = getBloomFile(context)
+            if (target.exists()) target.delete()
+            tmp.renameTo(target)
+            activeFilter = loaded
+            true to "Đã nạp Bloom DB: ${loaded.itemCount} hash (${target.length() / 1024} KB)."
+        } catch (e: Exception) {
+            false to "Lỗi tải Bloom DB: ${e.message ?: "lỗi mạng"}"
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     fun getStorageStats(context: Context): SignatureDbStats {
         val dir = context.filesDir
         val sigFile = File(dir, BLOOM_FILE)

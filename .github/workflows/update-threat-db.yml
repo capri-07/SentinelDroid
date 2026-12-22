@@ -1,0 +1,37 @@
+name: Update SentinelDroid Threat DB
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-threat-db:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build SNTL Bloom Filter & Domain Bundle
+        run: python3 .github/scripts/build_threat_db.py . dist-threat-db
+
+      - name: Publish Release Asset (threat-db-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: threat-db-latest
+          name: SentinelDroid Threat DB (Latest)
+          body: |
+            Automated daily offline threat database build:
+            - `sentinel_hashes.sntl` (SentinelBloomFilter v1 binary format, O(k) lookup)
+            - `threat_domains_bundle.txt` (URLhaus + Phishing Army + StevenBlack)
+          files: |
+            dist-threat-db/sentinel_hashes.sntl
+            dist-threat-db/threat_domains_bundle.txt

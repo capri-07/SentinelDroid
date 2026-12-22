@@ -15,6 +15,7 @@ import com.sentineldroid.security.MainActivity
 import com.sentineldroid.security.R
 import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.scanner.RemoteIocUpdater
+import com.sentineldroid.security.scanner.SignatureDbManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +41,7 @@ class FeedUpdateJobService : JobService() {
             val previousCount = prefs.feedDomainCount
             val result = BlocklistUpdater.downloadAndInstall(applicationContext)
             val iocResult = RemoteIocUpdater.downloadAndInstall(applicationContext, prefs.iocRulesUrl)
+            SignatureDbManager.downloadBloomDb(applicationContext)
             val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
             if (iocResult.success) {
                 prefs.iocRuleCount = iocResult.ruleCount

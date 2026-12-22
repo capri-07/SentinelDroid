@@ -282,6 +282,7 @@ class MainActivity : ComponentActivity() {
                     context = this@MainActivity,
                     apiKey = prefs.geminiApiKey,
                     modelName = prefs.geminiModel,
+                    thinkingLevel = prefs.geminiThinkingLevel,
                     dohEnabled = dohEnabled,
                     feedDomainCount = feedDomainCount,
                     targetFile = targetFile,

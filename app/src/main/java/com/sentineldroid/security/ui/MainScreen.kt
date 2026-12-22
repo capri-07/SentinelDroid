@@ -1926,19 +1926,37 @@ private fun AiAgentSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GeminiConfigSection(prefs: SentinelPrefs) {
     var geminiKey by remember { mutableStateOf(prefs.geminiApiKey) }
+    var thinkingLevel by remember { mutableStateOf(prefs.geminiThinkingLevel) }
     var showGeminiKey by remember { mutableStateOf(false) }
     var savedGemini by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
         Text("CẤU HÌNH GEMINI AI AGENT API", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
         Text(
-            text = "Tùy chọn: để trống vẫn chạy Offline Expert Agent 100% cục bộ. Nhập key để AI suy luận sâu bằng ${prefs.geminiModel}.",
+            text = "Tùy chọn: để trống vẫn chạy Offline Expert Agent cục bộ. Khi nhập key, app dùng ${SentinelPrefs.DEFAULT_GEMINI_MODEL} với mức suy luận $thinkingLevel.",
             style = MaterialTheme.typography.labelMedium,
             color = SentinelColors.TextSecondary
         )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+        ) {
+            listOf("low" to "Nhanh (low)", "medium" to "Cân bằng (medium)", "high" to "Suy luận cao (high)").forEach { (level, label) ->
+                FilterChip(
+                    selected = thinkingLevel == level,
+                    onClick = {
+                        thinkingLevel = level
+                        prefs.geminiThinkingLevel = level
+                    },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+            }
+        }
         OutlinedTextField(
             value = geminiKey,
             onValueChange = {
@@ -1969,6 +1987,8 @@ private fun GeminiConfigSection(prefs: SentinelPrefs) {
         Button(
             onClick = {
                 prefs.geminiApiKey = geminiKey
+                prefs.geminiModel = SentinelPrefs.DEFAULT_GEMINI_MODEL
+                prefs.geminiThinkingLevel = thinkingLevel
                 savedGemini = true
             },
             shape = MaterialTheme.shapes.medium,
@@ -2096,7 +2116,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "8.0")
+    root.put("version", "8.1")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

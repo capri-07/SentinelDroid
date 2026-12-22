@@ -39,6 +39,10 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_GEMINI_MODEL, DEFAULT_GEMINI_MODEL) ?: DEFAULT_GEMINI_MODEL
         set(value) = prefs.edit().putString(KEY_GEMINI_MODEL, value.trim()).apply()
 
+    var geminiThinkingLevel: String
+        get() = prefs.getString(KEY_GEMINI_THINKING, DEFAULT_GEMINI_THINKING) ?: DEFAULT_GEMINI_THINKING
+        set(value) = prefs.edit().putString(KEY_GEMINI_THINKING, value.trim().lowercase()).apply()
+
     var iocRulesUrl: String
         get() = prefs.getString(KEY_IOC_RULES_URL, DEFAULT_IOC_RULES_URL) ?: DEFAULT_IOC_RULES_URL
         set(value) = prefs.edit().putString(KEY_IOC_RULES_URL, value.trim()).apply()
@@ -93,7 +97,9 @@ class SentinelPrefs(context: Context) {
         private const val KEY_VT_API_KEY = "vt_api_key"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_GEMINI_MODEL = "gemini_model"
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+        private const val KEY_GEMINI_THINKING = "gemini_thinking_level"
+        const val DEFAULT_GEMINI_THINKING = "high"
         private const val KEY_IOC_RULES_URL = "ioc_rules_url"
         private const val KEY_IOC_RULE_COUNT = "ioc_rule_count"
         private const val KEY_IOC_RULES_UPDATED = "ioc_rules_updated"

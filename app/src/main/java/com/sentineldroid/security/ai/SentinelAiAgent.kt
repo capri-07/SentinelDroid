@@ -67,13 +67,15 @@ data class AgentReport(
  */
 object SentinelAiAgent {
     private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 20_000
-    const val DEFAULT_MODEL = "gemini-2.5-flash"
+    private const val READ_TIMEOUT_MS = 35_000
+    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    const val DEFAULT_THINKING_LEVEL = "high"
 
     suspend fun runFullAssessment(
         context: Context,
         apiKey: String,
         modelName: String = DEFAULT_MODEL,
+        thinkingLevel: String = DEFAULT_THINKING_LEVEL,
         dohEnabled: Boolean,
         feedDomainCount: Int,
         targetFile: FileScanResult? = null,
@@ -187,10 +189,11 @@ object SentinelAiAgent {
                 recentBlocked = recentBlocked,
                 targetFile = targetFile
             )
-            val aiResult = callGeminiApi(trimmedKey, modelName, prompt)
+            val activeModel = if (modelName == "gemini-2.5-flash") DEFAULT_MODEL else modelName
+            val aiResult = callGeminiApi(trimmedKey, activeModel, thinkingLevel, prompt)
             if (aiResult != null) {
                 Triple(
-                    "Gemini AI ($modelName)",
+                    "$activeModel ($thinkingLevel)",
                     extractHeadline(aiResult, threatLevel),
                     aiResult.trim()
                 )
@@ -403,7 +406,12 @@ object SentinelAiAgent {
         }
     }
 
-    private fun callGeminiApi(apiKey: String, modelName: String, prompt: String): String? {
+    private fun callGeminiApi(
+        apiKey: String,
+        modelName: String,
+        thinkingLevel: String,
+        prompt: String
+    ): String? {
         var conn: HttpURLConnection? = null
         return try {
             val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey"
@@ -413,7 +421,7 @@ object SentinelAiAgent {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("User-Agent", "SentinelDroid-Android/5.0")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/8.1")
             }
 
             val payload = JSONObject().apply {
@@ -429,8 +437,12 @@ object SentinelAiAgent {
                 put(
                     "generationConfig",
                     JSONObject().apply {
-                        put("temperature", 0.2)
-                        put("maxOutputTokens", 380)
+                        // gemini-3.5-flash-lite ignores custom temperature/topK/topP; use thinkingConfig instead
+                        put("maxOutputTokens", 2048)
+                        put(
+                            "thinkingConfig",
+                            JSONObject().put("thinkingLevel", thinkingLevel)
+                        )
                     }
                 )
             }

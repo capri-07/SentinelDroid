@@ -75,6 +75,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,6 +109,7 @@ import com.sentineldroid.security.scanner.RiskLevel
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.vpn.DnsLogEntry
+import com.sentineldroid.security.vpn.DohStats
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.FirewallUiState
 import org.json.JSONArray
@@ -115,6 +118,7 @@ import org.json.JSONObject
 @Composable
 fun MainScreen(
     firewallState: FirewallUiState,
+    dohStats: DohStats,
     postureReport: PostureReport,
     auditedApps: List<AuditedApp>,
     isAuditingApps: Boolean,
@@ -123,10 +127,18 @@ fun MainScreen(
     isCheckingVt: Boolean,
     feedDomainCount: Int,
     feedLastUpdated: String,
+    lastFeedDelta: Int,
     isUpdatingFeeds: Boolean,
     feedStatusMsg: String?,
+    dohEnabled: Boolean,
+    autoUpdateFeeds: Boolean,
+    autoUpdateWifiOnly: Boolean,
+    isAutoUpdateScheduled: Boolean,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
+    onToggleDoh: (Boolean) -> Unit,
+    onToggleAutoUpdate: (Boolean) -> Unit,
+    onToggleWifiOnly: (Boolean) -> Unit,
     onRefreshAll: () -> Unit,
     onUpdateFeeds: () -> Unit,
     onPickFile: () -> Unit,
@@ -192,6 +204,7 @@ fun MainScreen(
                 when (tab) {
                     0 -> OverviewHeroScreen(
                         firewallState = firewallState,
+                        dohEnabled = dohEnabled,
                         postureReport = postureReport,
                         auditedApps = auditedApps,
                         feedDomainCount = feedDomainCount,
@@ -199,7 +212,16 @@ fun MainScreen(
                         onRefreshAll = onRefreshAll,
                         onNavigateTab = { selectedTab = it },
                         onExportReport = {
-                            val json = buildJsonReport(firewallState, postureReport, auditedApps, feedDomainCount)
+                            val json = buildJsonReport(
+                                firewallState,
+                                dohStats,
+                                dohEnabled,
+                                autoUpdateFeeds,
+                                autoUpdateWifiOnly,
+                                postureReport,
+                                auditedApps,
+                                feedDomainCount
+                            )
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, "SentinelDroid Security Report")
@@ -210,12 +232,21 @@ fun MainScreen(
                     )
                     1 -> FirewallDashboardScreen(
                         firewallState = firewallState,
+                        dohStats = dohStats,
                         feedDomainCount = feedDomainCount,
                         feedLastUpdated = feedLastUpdated,
+                        lastFeedDelta = lastFeedDelta,
                         isUpdatingFeeds = isUpdatingFeeds,
                         feedStatusMsg = feedStatusMsg,
+                        dohEnabled = dohEnabled,
+                        autoUpdateFeeds = autoUpdateFeeds,
+                        autoUpdateWifiOnly = autoUpdateWifiOnly,
+                        isAutoUpdateScheduled = isAutoUpdateScheduled,
                         prefs = prefs,
                         onToggleVpn = onToggleVpn,
+                        onToggleDoh = onToggleDoh,
+                        onToggleAutoUpdate = onToggleAutoUpdate,
+                        onToggleWifiOnly = onToggleWifiOnly,
                         onUpdateFeeds = onUpdateFeeds
                     )
                     2 -> AppsLedgerScreen(
@@ -245,6 +276,7 @@ fun MainScreen(
 @Composable
 private fun OverviewHeroScreen(
     firewallState: FirewallUiState,
+    dohEnabled: Boolean,
     postureReport: PostureReport,
     auditedApps: List<AuditedApp>,
     feedDomainCount: Int,
@@ -290,7 +322,7 @@ private fun OverviewHeroScreen(
                             .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
                     )
                     Text(
-                        text = "SENTINELDROID V3",
+                        text = "SENTINELDROID V4",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -410,7 +442,7 @@ private fun OverviewHeroScreen(
             HorizontalDivider(color = SentinelColors.DividerHairline)
             TelemetryLedgerRow(
                 label = "Upstream DNS",
-                value = firewallState.upstreamDns,
+                value = if (dohEnabled) "${firewallState.upstreamDns} [DoH]" else "${firewallState.upstreamDns} [UDP]",
                 valueColor = SentinelColors.SignalBlue,
                 onClick = { onNavigateTab(1) }
             )
@@ -547,12 +579,21 @@ private fun TelemetryLedgerRow(
 @Composable
 private fun FirewallDashboardScreen(
     firewallState: FirewallUiState,
+    dohStats: DohStats,
     feedDomainCount: Int,
     feedLastUpdated: String,
+    lastFeedDelta: Int,
     isUpdatingFeeds: Boolean,
     feedStatusMsg: String?,
+    dohEnabled: Boolean,
+    autoUpdateFeeds: Boolean,
+    autoUpdateWifiOnly: Boolean,
+    isAutoUpdateScheduled: Boolean,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
+    onToggleDoh: (Boolean) -> Unit,
+    onToggleAutoUpdate: (Boolean) -> Unit,
+    onToggleWifiOnly: (Boolean) -> Unit,
     onUpdateFeeds: () -> Unit
 ) {
     var domainInput by remember { mutableStateOf("") }
@@ -644,9 +685,71 @@ private fun FirewallDashboardScreen(
                     Text(if (isUpdatingFeeds) "Đang tải" else "Cập nhật", style = MaterialTheme.typography.labelMedium)
                 }
             }
+            if (lastFeedDelta != 0) {
+                Spacer(Modifier.height(SentinelSpacing.xs))
+                Text(
+                    text = if (lastFeedDelta > 0) "Lần cập nhật trước: +$lastFeedDelta domain mới" else "Lần cập nhật trước: $lastFeedDelta domain",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SentinelColors.SignalEmerald,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
             feedStatusMsg?.let { msg ->
                 Spacer(Modifier.height(SentinelSpacing.xs))
                 Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
+            }
+            Spacer(Modifier.height(SentinelSpacing.md))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Tự cập nhật mỗi 24 giờ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = SentinelColors.TextPrimary
+                    )
+                    Text(
+                        text = if (autoUpdateFeeds && isAutoUpdateScheduled) {
+                            if (autoUpdateWifiOnly) "Đã lên lịch nền (chỉ Wi-Fi, kèm thông báo)"
+                            else "Đã lên lịch nền (mọi mạng, kèm thông báo)"
+                        } else if (autoUpdateFeeds) {
+                            "Đang chờ hệ thống kích hoạt lịch nền"
+                        } else {
+                            "Đang tắt tự động cập nhật nền"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+                Switch(
+                    checked = autoUpdateFeeds,
+                    onCheckedChange = onToggleAutoUpdate,
+                    colors = sentinelSwitchColors()
+                )
+            }
+            AnimatedVisibility(visible = autoUpdateFeeds) {
+                Row(
+                    modifier = Modifier.padding(top = SentinelSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                ) {
+                    FilterChip(
+                        selected = !autoUpdateWifiOnly,
+                        onClick = { onToggleWifiOnly(false) },
+                        label = { Text("Mọi mạng", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = autoUpdateWifiOnly,
+                        onClick = { onToggleWifiOnly(true) },
+                        label = { Text("Chỉ Wi-Fi", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                }
             }
             Spacer(Modifier.height(SentinelSpacing.md))
             HorizontalDivider(color = SentinelColors.DividerHairline)
@@ -688,6 +791,51 @@ private fun FirewallDashboardScreen(
                     Text(ip, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
                 }
                 HorizontalDivider(color = SentinelColors.DividerHairline)
+            }
+            Spacer(Modifier.height(SentinelSpacing.md))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Mã hóa DNS-over-HTTPS (DoH)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (dohEnabled) SentinelColors.SignalBlue else SentinelColors.TextPrimary
+                    )
+                    Text(
+                        text = if (dohEnabled) {
+                            "RFC 8484 • ${SentinelPrefs.dohEndpointFor(selectedDns)}"
+                        } else {
+                            "Đang dùng UDP cổng 53 không mã hóa"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(SentinelSpacing.sm))
+                Switch(
+                    checked = dohEnabled,
+                    onCheckedChange = onToggleDoh,
+                    colors = sentinelSwitchColors()
+                )
+            }
+            if (dohEnabled || dohStats.successCount > 0 || dohStats.fallbackCount > 0) {
+                Spacer(Modifier.height(SentinelSpacing.xs))
+                Text(
+                    text = "DoH OK: ${dohStats.successCount}  |  UDP fallback: ${dohStats.fallbackCount}" +
+                        if (dohStats.lastLatencyMs > 0L) "  |  ${dohStats.lastLatencyMs} ms" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = SentinelColors.TextSecondary
+                )
             }
             Spacer(Modifier.height(SentinelSpacing.xl))
         }
@@ -838,20 +986,33 @@ private fun FirewallDashboardScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
+                    val isDohLog = !log.blocked && log.reason.contains("[DoH]")
+                    val badgeBg = when {
+                        log.blocked -> SentinelColors.SignalRed.copy(alpha = 0.16f)
+                        isDohLog -> SentinelColors.SignalBlue.copy(alpha = 0.16f)
+                        else -> SentinelColors.SignalEmerald.copy(alpha = 0.14f)
+                    }
+                    val badgeFg = when {
+                        log.blocked -> SentinelColors.SignalRed
+                        isDohLog -> SentinelColors.SignalBlue
+                        else -> SentinelColors.SignalEmerald
+                    }
+                    val badgeText = when {
+                        log.blocked -> "CHẶN"
+                        isDohLog -> "DoH"
+                        else -> "OK"
+                    }
                     Box(
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.extraSmall)
-                            .background(
-                                if (log.blocked) SentinelColors.SignalRed.copy(alpha = 0.16f)
-                                else SentinelColors.SignalEmerald.copy(alpha = 0.14f)
-                            )
+                            .background(badgeBg)
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = if (log.blocked) "CHẶN" else "OK",
+                            text = badgeText,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (log.blocked) SentinelColors.SignalRed else SentinelColors.SignalEmerald
+                            color = badgeFg
                         )
                     }
                 }
@@ -1407,6 +1568,15 @@ private fun SystemChecklistScreen(
 }
 
 @Composable
+private fun sentinelSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = SentinelColors.OnSignalEmerald,
+    checkedTrackColor = SentinelColors.SignalEmerald,
+    uncheckedThumbColor = SentinelColors.TextSecondary,
+    uncheckedTrackColor = SentinelColors.SurfaceElevated,
+    uncheckedBorderColor = SentinelColors.DividerHairline
+)
+
+@Composable
 private fun sentinelChipColors() = FilterChipDefaults.filterChipColors(
     containerColor = SentinelColors.SurfaceBar,
     selectedContainerColor = SentinelColors.SignalEmerald.copy(alpha = 0.16f),
@@ -1453,13 +1623,23 @@ private fun copyText(context: Context, label: String, text: String) {
 
 private fun buildJsonReport(
     fw: FirewallUiState,
+    dohStats: DohStats,
+    dohEnabled: Boolean,
+    autoUpdateFeeds: Boolean,
+    autoUpdateWifiOnly: Boolean,
     posture: PostureReport,
     apps: List<AuditedApp>,
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
+    root.put("version", "4.0")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
+    root.put("doh_enabled", dohEnabled)
+    root.put("doh_ok_count", dohStats.successCount)
+    root.put("doh_fallback_count", dohStats.fallbackCount)
+    root.put("auto_update_24h", autoUpdateFeeds)
+    root.put("auto_update_wifi_only", autoUpdateWifiOnly)
     root.put("threat_feed_domains", feedDomainCount)
     root.put("dns_queries_total", fw.totalQueries)
     root.put("dns_queries_blocked", fw.blockedQueries)

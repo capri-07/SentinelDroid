@@ -25,6 +25,8 @@ import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.ui.MainScreen
 import com.sentineldroid.security.ui.theme.SentinelTheme
 import com.sentineldroid.security.vpn.BlocklistUpdater
+import com.sentineldroid.security.vpn.DoHResolver
+import com.sentineldroid.security.vpn.FeedUpdateScheduler
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.SentinelVpnService
 import kotlinx.coroutines.Dispatchers
@@ -46,8 +48,14 @@ class MainActivity : ComponentActivity() {
 
     private var feedDomainCount by mutableIntStateOf(0)
     private var feedLastUpdated by mutableStateOf("Chưa cập nhật")
+    private var lastFeedDelta by mutableIntStateOf(0)
     private var isUpdatingFeeds by mutableStateOf(false)
     private var feedStatusMsg by mutableStateOf<String?>(null)
+
+    private var dohEnabled by mutableStateOf(true)
+    private var autoUpdateFeeds by mutableStateOf(true)
+    private var autoUpdateWifiOnly by mutableStateOf(false)
+    private var isAutoUpdateScheduled by mutableStateOf(false)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -81,9 +89,21 @@ class MainActivity : ComponentActivity() {
         prefs = SentinelPrefs(this)
         feedDomainCount = prefs.feedDomainCount
         feedLastUpdated = prefs.feedLastUpdated
+        lastFeedDelta = prefs.lastFeedDelta
+        dohEnabled = prefs.dohEnabled
+        autoUpdateFeeds = prefs.autoUpdateFeeds
+        autoUpdateWifiOnly = prefs.autoUpdateWifiOnly
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        // Sync 24h background threat feed scheduler with saved preferences
+        if (autoUpdateFeeds) {
+            isAutoUpdateScheduled = FeedUpdateScheduler.schedule(this, autoUpdateWifiOnly)
+        } else {
+            FeedUpdateScheduler.cancel(this)
+            isAutoUpdateScheduled = false
         }
 
         // Load cached threat feed domains into memory
@@ -102,8 +122,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             SentinelTheme {
                 val fwState by FirewallState.state.collectAsStateWithLifecycle()
+                val dohStats by DoHResolver.stats.collectAsStateWithLifecycle()
                 MainScreen(
                     firewallState = fwState,
+                    dohStats = dohStats,
                     postureReport = postureReport,
                     auditedApps = auditedApps,
                     isAuditingApps = isAuditingApps,
@@ -112,10 +134,36 @@ class MainActivity : ComponentActivity() {
                     isCheckingVt = isCheckingVt,
                     feedDomainCount = feedDomainCount,
                     feedLastUpdated = feedLastUpdated,
+                    lastFeedDelta = lastFeedDelta,
                     isUpdatingFeeds = isUpdatingFeeds,
                     feedStatusMsg = feedStatusMsg,
+                    dohEnabled = dohEnabled,
+                    autoUpdateFeeds = autoUpdateFeeds,
+                    autoUpdateWifiOnly = autoUpdateWifiOnly,
+                    isAutoUpdateScheduled = isAutoUpdateScheduled,
                     prefs = prefs,
                     onToggleVpn = { toggleVpn() },
+                    onToggleDoh = { enabled ->
+                        dohEnabled = enabled
+                        prefs.dohEnabled = enabled
+                    },
+                    onToggleAutoUpdate = { enabled ->
+                        autoUpdateFeeds = enabled
+                        prefs.autoUpdateFeeds = enabled
+                        if (enabled) {
+                            isAutoUpdateScheduled = FeedUpdateScheduler.schedule(this@MainActivity, autoUpdateWifiOnly)
+                        } else {
+                            FeedUpdateScheduler.cancel(this@MainActivity)
+                            isAutoUpdateScheduled = false
+                        }
+                    },
+                    onToggleWifiOnly = { wifiOnly ->
+                        autoUpdateWifiOnly = wifiOnly
+                        prefs.autoUpdateWifiOnly = wifiOnly
+                        if (autoUpdateFeeds) {
+                            isAutoUpdateScheduled = FeedUpdateScheduler.schedule(this@MainActivity, wifiOnly)
+                        }
+                    },
                     onRefreshAll = { refreshAll() },
                     onUpdateFeeds = { updateThreatFeeds() },
                     onPickFile = { filePickerLauncher.launch(arrayOf("*/*")) },
@@ -169,6 +217,7 @@ class MainActivity : ComponentActivity() {
         isUpdatingFeeds = true
         feedStatusMsg = "Đang tải URLhaus, Phishing Army, StevenBlack..."
         lifecycleScope.launch {
+            val previousCount = prefs.feedDomainCount
             val result = withContext(Dispatchers.IO) {
                 BlocklistUpdater.downloadAndInstall(this@MainActivity)
             }
@@ -176,9 +225,12 @@ class MainActivity : ComponentActivity() {
             feedStatusMsg = result.message
             if (result.success) {
                 val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+                val delta = result.domainCount - previousCount
                 feedLastUpdated = stamp
+                lastFeedDelta = delta
                 prefs.feedLastUpdated = stamp
                 prefs.feedDomainCount = result.domainCount
+                prefs.lastFeedDelta = delta
             }
             isUpdatingFeeds = false
         }

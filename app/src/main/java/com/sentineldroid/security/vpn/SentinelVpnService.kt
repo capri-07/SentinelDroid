@@ -50,7 +50,12 @@ class SentinelVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             else -> {
-                startForeground(NOTIFICATION_ID, buildNotification("Đang bảo vệ lưu lượng DNS"))
+                val modeText = if (prefs.dohEnabled) {
+                    "Đang bảo vệ DNS (DoH mã hóa)"
+                } else {
+                    "Đang bảo vệ lưu lượng DNS (UDP)"
+                }
+                startForeground(NOTIFICATION_ID, buildNotification(modeText))
                 startVpn()
                 return START_STICKY
             }
@@ -98,13 +103,12 @@ class SentinelVpnService : VpnService() {
                     val customBlocked = prefs.getCustomBlockedDomains()
                     val match = ThreatBlocklist.check(parsed.domain, customBlocked)
 
-                    FirewallState.recordQuery(
-                        domain = parsed.domain,
-                        blocked = match.blocked,
-                        reason = match.reason
-                    )
-
                     if (match.blocked) {
+                        FirewallState.recordQuery(
+                            domain = parsed.domain,
+                            blocked = true,
+                            reason = match.reason
+                        )
                         val nxResp = PacketUtils.buildNxDomainResponse(parsed.dnsPayload)
                         val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, nxResp)
                         synchronized(writeLock) {
@@ -113,8 +117,30 @@ class SentinelVpnService : VpnService() {
                         }
                     } else {
                         val currentUpstream = prefs.upstreamDns
+                        val useDoh = prefs.dohEnabled
+                        val dohEndpoint = SentinelPrefs.dohEndpointFor(currentUpstream)
                         launch(Dispatchers.IO) {
-                            val response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
+                            var response: ByteArray? = null
+                            var protocolLabel = "UDP"
+
+                            if (useDoh) {
+                                response = DoHResolver.resolve(parsed.dnsPayload, dohEndpoint)
+                                if (response != null) {
+                                    protocolLabel = "DoH"
+                                } else {
+                                    response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
+                                    protocolLabel = "UDP fallback"
+                                }
+                            } else {
+                                response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
+                            }
+
+                            FirewallState.recordQuery(
+                                domain = parsed.domain,
+                                blocked = false,
+                                reason = "${match.reason} [$protocolLabel]"
+                            )
+
                             if (response != null) {
                                 val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, response)
                                 try {

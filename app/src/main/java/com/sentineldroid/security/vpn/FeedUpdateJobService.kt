@@ -1,0 +1,124 @@
+package com.sentineldroid.security.vpn
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.job.JobParameters
+import android.app.job.JobService
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.sentineldroid.security.MainActivity
+import com.sentineldroid.security.R
+import com.sentineldroid.security.data.SentinelPrefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class FeedUpdateJobService : JobService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var runningJob: Job? = null
+
+    override fun onStartJob(params: JobParameters?): Boolean {
+        val prefs = SentinelPrefs(applicationContext)
+        if (!prefs.autoUpdateFeeds) {
+            return false
+        }
+
+        runningJob?.cancel()
+        runningJob = scope.launch {
+            val previousCount = prefs.feedDomainCount
+            val result = BlocklistUpdater.downloadAndInstall(applicationContext)
+            if (result.success) {
+                val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+                val delta = result.domainCount - previousCount
+                prefs.feedDomainCount = result.domainCount
+                prefs.feedLastUpdated = stamp
+                prefs.lastFeedDelta = delta
+                postUpdateNotification(result.domainCount, delta)
+                jobFinished(params, false)
+            } else {
+                // Ask JobScheduler to retry with backoff if network failed
+                jobFinished(params, true)
+            }
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters?): Boolean {
+        runningJob?.cancel()
+        runningJob = null
+        return true
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun postUpdateNotification(totalDomains: Int, delta: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Cập nhật Threat Feed",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Thông báo khi blocklist mã độc được tự động cập nhật"
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val deltaText = when {
+            delta > 0 -> "+$delta domain mới"
+            delta < 0 -> "${delta} domain hết hạn"
+            else -> "Không có thay đổi mới"
+        }
+
+        val openIntent = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        val notification = builder
+            .setContentTitle("Threat Feed đã cập nhật")
+            .setContentText("$deltaText • Tổng $totalDomains domain đang chặn")
+            .setSmallIcon(R.drawable.ic_sentinel_shield)
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .build()
+
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "sentinel_feed_updates"
+        private const val NOTIFICATION_ID = 1002
+    }
+}

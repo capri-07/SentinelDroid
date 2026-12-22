@@ -11,6 +11,22 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_UPSTREAM_DNS, DEFAULT_DNS) ?: DEFAULT_DNS
         set(value) = prefs.edit().putString(KEY_UPSTREAM_DNS, value.trim()).apply()
 
+    var dohEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DOH_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_DOH_ENABLED, value).apply()
+
+    var autoUpdateFeeds: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE_FEEDS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_UPDATE_FEEDS, value).apply()
+
+    var autoUpdateWifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE_WIFI_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_UPDATE_WIFI_ONLY, value).apply()
+
+    var lastFeedDelta: Int
+        get() = prefs.getInt(KEY_LAST_FEED_DELTA, 0)
+        set(value) = prefs.edit().putInt(KEY_LAST_FEED_DELTA, value).apply()
+
     var virusTotalApiKey: String
         get() = prefs.getString(KEY_VT_API_KEY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_VT_API_KEY, value.trim()).apply()
@@ -50,11 +66,16 @@ class SentinelPrefs(context: Context) {
 
     companion object {
         private const val KEY_UPSTREAM_DNS = "upstream_dns"
+        private const val KEY_DOH_ENABLED = "doh_enabled"
+        private const val KEY_AUTO_UPDATE_FEEDS = "auto_update_feeds"
+        private const val KEY_AUTO_UPDATE_WIFI_ONLY = "auto_update_wifi_only"
+        private const val KEY_LAST_FEED_DELTA = "last_feed_delta"
         private const val KEY_VT_API_KEY = "vt_api_key"
         private const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
         private const val KEY_FEED_UPDATED = "feed_last_updated"
         private const val KEY_FEED_COUNT = "feed_domain_count"
         const val DEFAULT_DNS = "9.9.9.9"
+        const val DEFAULT_DOH_ENDPOINT = "https://dns.quad9.net/dns-query"
 
         val DNS_PRESETS = listOf(
             "9.9.9.9" to "Quad9 (Chặn mã độc)",
@@ -62,5 +83,16 @@ class SentinelPrefs(context: Context) {
             "94.140.14.14" to "AdGuard DNS",
             "1.1.1.1" to "Cloudflare Nhanh"
         )
+
+        val DOH_ENDPOINTS = mapOf(
+            "9.9.9.9" to "https://dns.quad9.net/dns-query",
+            "1.1.1.2" to "https://security.cloudflare-dns.com/dns-query",
+            "94.140.14.14" to "https://dns.adguard-dns.com/dns-query",
+            "1.1.1.1" to "https://cloudflare-dns.com/dns-query"
+        )
+
+        fun dohEndpointFor(upstreamIp: String): String {
+            return DOH_ENDPOINTS[upstreamIp.trim()] ?: DEFAULT_DOH_ENDPOINT
+        }
     }
 }

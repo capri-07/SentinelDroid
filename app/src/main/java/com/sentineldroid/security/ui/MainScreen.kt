@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -101,6 +102,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sentineldroid.security.ai.AgentAction
+import com.sentineldroid.security.ai.AgentActionType
+import com.sentineldroid.security.ai.AgentReport
+import com.sentineldroid.security.ai.AgentStep
+import com.sentineldroid.security.ai.AgentStepState
 import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.scanner.AuditedApp
@@ -141,6 +147,11 @@ fun MainScreen(
     onToggleWifiOnly: (Boolean) -> Unit,
     onRefreshAll: () -> Unit,
     onUpdateFeeds: () -> Unit,
+    agentReport: AgentReport?,
+    agentSteps: List<AgentStep>,
+    isAgentRunning: Boolean,
+    onRunAiAgent: (FileScanResult?) -> Unit,
+    onExecuteAgentAction: (AgentAction) -> Unit,
     onPickFile: () -> Unit,
     onCheckVirusTotal: () -> Unit
 ) {
@@ -208,6 +219,17 @@ fun MainScreen(
                         postureReport = postureReport,
                         auditedApps = auditedApps,
                         feedDomainCount = feedDomainCount,
+                        agentReport = agentReport,
+                        agentSteps = agentSteps,
+                        isAgentRunning = isAgentRunning,
+                        onRunAiAgent = { onRunAiAgent(fileScanResult) },
+                        onExecuteAgentAction = { action ->
+                            when (action.type) {
+                                AgentActionType.OPEN_APPS_TAB -> selectedTab = 2
+                                AgentActionType.OPEN_SYSTEM_TAB -> selectedTab = 4
+                                else -> onExecuteAgentAction(action)
+                            }
+                        },
                         onToggleVpn = onToggleVpn,
                         onRefreshAll = onRefreshAll,
                         onNavigateTab = { selectedTab = it },
@@ -258,8 +280,21 @@ fun MainScreen(
                         result = fileScanResult,
                         isScanning = isScanningFile,
                         isCheckingVt = isCheckingVt,
+                        agentReport = agentReport,
+                        agentSteps = agentSteps,
+                        isAgentRunning = isAgentRunning,
                         onPickFile = onPickFile,
-                        onCheckVt = onCheckVirusTotal
+                        onCheckVt = onCheckVirusTotal,
+                        onAnalyzeWithAi = {
+                            if (fileScanResult != null) onRunAiAgent(fileScanResult)
+                        },
+                        onExecuteAgentAction = { action ->
+                            when (action.type) {
+                                AgentActionType.OPEN_APPS_TAB -> selectedTab = 2
+                                AgentActionType.OPEN_SYSTEM_TAB -> selectedTab = 4
+                                else -> onExecuteAgentAction(action)
+                            }
+                        }
                     )
                     4 -> SystemChecklistScreen(
                         report = postureReport,
@@ -280,6 +315,11 @@ private fun OverviewHeroScreen(
     postureReport: PostureReport,
     auditedApps: List<AuditedApp>,
     feedDomainCount: Int,
+    agentReport: AgentReport?,
+    agentSteps: List<AgentStep>,
+    isAgentRunning: Boolean,
+    onRunAiAgent: () -> Unit,
+    onExecuteAgentAction: (AgentAction) -> Unit,
     onToggleVpn: () -> Unit,
     onRefreshAll: () -> Unit,
     onNavigateTab: (Int) -> Unit,
@@ -322,7 +362,7 @@ private fun OverviewHeroScreen(
                             .background(if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber)
                     )
                     Text(
-                        text = "SENTINELDROID V4",
+                        text = "SENTINELDROID V5",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -400,6 +440,15 @@ private fun OverviewHeroScreen(
                     style = MaterialTheme.typography.titleMedium
                 )
             }
+            Spacer(Modifier.height(SentinelSpacing.md))
+            AiAgentSection(
+                report = agentReport,
+                steps = agentSteps,
+                isRunning = isAgentRunning,
+                buttonLabel = "Chạy AI Agent quét toàn máy",
+                onRun = onRunAiAgent,
+                onAction = onExecuteAgentAction
+            )
             Spacer(Modifier.height(SentinelSpacing.xl))
         }
 
@@ -1239,8 +1288,13 @@ private fun ScannerWorkbenchScreen(
     result: FileScanResult?,
     isScanning: Boolean,
     isCheckingVt: Boolean,
+    agentReport: AgentReport?,
+    agentSteps: List<AgentStep>,
+    isAgentRunning: Boolean,
     onPickFile: () -> Unit,
-    onCheckVt: () -> Unit
+    onCheckVt: () -> Unit,
+    onAnalyzeWithAi: () -> Unit,
+    onExecuteAgentAction: (AgentAction) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -1355,6 +1409,16 @@ private fun ScannerWorkbenchScreen(
                     result.virusTotalSummary?.let { summary ->
                         Text(summary, style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalBlue)
                     }
+
+                    HorizontalDivider(color = SentinelColors.DividerHairline)
+                    AiAgentSection(
+                        report = agentReport,
+                        steps = agentSteps,
+                        isRunning = isAgentRunning,
+                        buttonLabel = "Nhờ AI Agent phân tích file này",
+                        onRun = onAnalyzeWithAi,
+                        onAction = onExecuteAgentAction
+                    )
                 }
             }
 
@@ -1563,6 +1627,238 @@ private fun SystemChecklistScreen(
                 Spacer(Modifier.height(SentinelSpacing.xs))
                 Text("Đã lưu khóa an toàn trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
             }
+
+            Spacer(Modifier.height(SentinelSpacing.xl))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Spacer(Modifier.height(SentinelSpacing.lg))
+            GeminiConfigSection(prefs = prefs)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiAgentSection(
+    report: AgentReport?,
+    steps: List<AgentStep>,
+    isRunning: Boolean,
+    buttonLabel: String,
+    onRun: () -> Unit,
+    onAction: (AgentAction) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(SentinelColors.SurfaceBar)
+            .border(1.dp, SentinelColors.DividerHairline, MaterialTheme.shapes.medium)
+            .padding(SentinelSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = SentinelColors.SignalBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "AI SECURITY AGENT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SentinelColors.SignalBlue,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            if (report != null) {
+                Text(
+                    text = report.engineMode,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SentinelColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = onRun,
+            enabled = !isRunning,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+        ) {
+            if (isRunning) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = SentinelColors.SignalBlue
+                )
+            } else {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (isRunning) "Agent đang quét & suy luận..." else buttonLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        if (steps.isNotEmpty() && (isRunning || report != null)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                steps.forEach { step ->
+                    val dotColor = when (step.state) {
+                        AgentStepState.DONE -> SentinelColors.SignalEmerald
+                        AgentStepState.WARN -> SentinelColors.SignalAmber
+                        AgentStepState.RUNNING -> SentinelColors.SignalBlue
+                        AgentStepState.PENDING -> SentinelColors.DividerHairline
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Text(
+                            text = "${step.title}: ${step.detail}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (step.state == AgentStepState.RUNNING) SentinelColors.TextPrimary else SentinelColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        if (report != null) {
+            val verdictColor = riskColor(report.threatLevel)
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = report.headline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = verdictColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = report.timestamp,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = SentinelColors.TextSecondary
+                )
+            }
+            Text(
+                text = report.summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SentinelColors.TextPrimary
+            )
+            if (report.correlations.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    report.correlations.forEach { line ->
+                        Text(
+                            text = "• $line",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                }
+            }
+            if (report.actions.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+                ) {
+                    report.actions.forEach { action ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onAction(action) },
+                            label = { Text(action.label, style = MaterialTheme.typography.labelMedium) },
+                            colors = sentinelChipColors()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeminiConfigSection(prefs: SentinelPrefs) {
+    var geminiKey by remember { mutableStateOf(prefs.geminiApiKey) }
+    var showGeminiKey by remember { mutableStateOf(false) }
+    var savedGemini by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+        Text("CẤU HÌNH GEMINI AI AGENT API", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+        Text(
+            text = "Tùy chọn: để trống vẫn chạy Offline Expert Agent 100% cục bộ. Nhập key để AI suy luận sâu bằng ${prefs.geminiModel}.",
+            style = MaterialTheme.typography.labelMedium,
+            color = SentinelColors.TextSecondary
+        )
+        OutlinedTextField(
+            value = geminiKey,
+            onValueChange = {
+                geminiKey = it
+                savedGemini = false
+            },
+            label = { Text("Gemini API Key (tùy chọn)", style = MaterialTheme.typography.labelMedium) },
+            singleLine = true,
+            visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
+                    Icon(
+                        imageVector = if (showGeminiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (showGeminiKey) "Ẩn Gemini API Key" else "Hiện Gemini API Key",
+                        tint = SentinelColors.TextSecondary
+                    )
+                }
+            },
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = SentinelColors.SignalBlue,
+                unfocusedBorderColor = SentinelColors.DividerHairline,
+                focusedTextColor = SentinelColors.TextPrimary,
+                unfocusedTextColor = SentinelColors.TextPrimary
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                prefs.geminiApiKey = geminiKey
+                savedGemini = true
+            },
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SentinelColors.SignalBlue,
+                contentColor = SentinelColors.BgCanvas
+            ),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) {
+            Text("Lưu Gemini API Key cục bộ")
+        }
+        if (savedGemini) {
+            Text("Đã lưu Gemini API Key trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
     }
 }
@@ -1632,7 +1928,7 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "4.0")
+    root.put("version", "5.0")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

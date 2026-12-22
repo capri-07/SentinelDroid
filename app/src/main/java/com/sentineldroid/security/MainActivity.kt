@@ -15,6 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import com.sentineldroid.security.ai.AgentAction
+import com.sentineldroid.security.ai.AgentActionType
+import com.sentineldroid.security.ai.AgentReport
+import com.sentineldroid.security.ai.AgentStep
+import com.sentineldroid.security.ai.SentinelAiAgent
 import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.posture.DevicePostureChecker
 import com.sentineldroid.security.posture.PostureReport
@@ -56,6 +64,10 @@ class MainActivity : ComponentActivity() {
     private var autoUpdateFeeds by mutableStateOf(true)
     private var autoUpdateWifiOnly by mutableStateOf(false)
     private var isAutoUpdateScheduled by mutableStateOf(false)
+
+    private var agentReport by mutableStateOf<AgentReport?>(null)
+    private var agentSteps by mutableStateOf<List<AgentStep>>(emptyList())
+    private var isAgentRunning by mutableStateOf(false)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -166,6 +178,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onRefreshAll = { refreshAll() },
                     onUpdateFeeds = { updateThreatFeeds() },
+                    agentReport = agentReport,
+                    agentSteps = agentSteps,
+                    isAgentRunning = isAgentRunning,
+                    onRunAiAgent = { targetFile -> runSecurityAgent(targetFile) },
+                    onExecuteAgentAction = { action -> handleAgentAction(action) },
                     onPickFile = { filePickerLauncher.launch(arrayOf("*/*")) },
                     onCheckVirusTotal = { checkVirusTotal() }
                 )
@@ -233,6 +250,65 @@ class MainActivity : ComponentActivity() {
                 prefs.lastFeedDelta = delta
             }
             isUpdatingFeeds = false
+        }
+    }
+
+    private fun runSecurityAgent(targetFile: FileScanResult?) {
+        if (isAgentRunning) return
+        isAgentRunning = true
+        agentReport = null
+        lifecycleScope.launch {
+            val report = withContext(Dispatchers.IO) {
+                SentinelAiAgent.runFullAssessment(
+                    context = this@MainActivity,
+                    apiKey = prefs.geminiApiKey,
+                    modelName = prefs.geminiModel,
+                    dohEnabled = dohEnabled,
+                    feedDomainCount = feedDomainCount,
+                    targetFile = targetFile,
+                    onProgress = { progress ->
+                        runOnUiThread { agentSteps = progress }
+                    }
+                )
+            }
+            agentReport = report
+            agentSteps = report.steps
+            isAgentRunning = false
+        }
+    }
+
+    private fun handleAgentAction(action: AgentAction) {
+        when (action.type) {
+            AgentActionType.ENABLE_VPN -> {
+                if (!FirewallState.state.value.isRunning) toggleVpn()
+            }
+            AgentActionType.UPDATE_FEEDS -> updateThreatFeeds()
+            AgentActionType.OPEN_APP_SETTINGS -> {
+                val pkg = action.targetPackage ?: return
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", pkg, null)
+                        }
+                    )
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Không mở được cài đặt ứng dụng", Toast.LENGTH_SHORT).show()
+                }
+            }
+            AgentActionType.UNINSTALL_APP -> {
+                val pkg = action.targetPackage ?: return
+                try {
+                    startActivity(
+                        Intent(Intent.ACTION_DELETE).apply {
+                            data = Uri.parse("package:$pkg")
+                        }
+                    )
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Không mở được hộp thoại gỡ cài đặt", Toast.LENGTH_SHORT).show()
+                }
+            }
+            AgentActionType.OPEN_APPS_TAB,
+            AgentActionType.OPEN_SYSTEM_TAB -> Unit
         }
     }
 

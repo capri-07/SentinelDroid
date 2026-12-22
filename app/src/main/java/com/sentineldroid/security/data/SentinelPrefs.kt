@@ -31,6 +31,14 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_VT_API_KEY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_VT_API_KEY, value.trim()).apply()
 
+    var geminiApiKey: String
+        get() = prefs.getString(KEY_GEMINI_API_KEY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_GEMINI_API_KEY, value.trim()).apply()
+
+    var geminiModel: String
+        get() = prefs.getString(KEY_GEMINI_MODEL, DEFAULT_GEMINI_MODEL) ?: DEFAULT_GEMINI_MODEL
+        set(value) = prefs.edit().putString(KEY_GEMINI_MODEL, value.trim()).apply()
+
     var feedLastUpdated: String
         get() = prefs.getString(KEY_FEED_UPDATED, "Chưa cập nhật") ?: "Chưa cập nhật"
         set(value) = prefs.edit().putString(KEY_FEED_UPDATED, value).apply()
@@ -71,6 +79,9 @@ class SentinelPrefs(context: Context) {
         private const val KEY_AUTO_UPDATE_WIFI_ONLY = "auto_update_wifi_only"
         private const val KEY_LAST_FEED_DELTA = "last_feed_delta"
         private const val KEY_VT_API_KEY = "vt_api_key"
+        private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+        private const val KEY_GEMINI_MODEL = "gemini_model"
+        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
         private const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
         private const val KEY_FEED_UPDATED = "feed_last_updated"
         private const val KEY_FEED_COUNT = "feed_domain_count"

@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -195,6 +197,7 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = SentinelSpacing.md, vertical = SentinelSpacing.sm)
                     .liquidGlassSurface(
                         shape = RoundedCornerShape(28.dp),
@@ -206,7 +209,8 @@ fun MainScreen(
             ) {
                 NavigationBar(
                     containerColor = Color.Transparent,
-                    tonalElevation = 0.dp
+                    tonalElevation = 0.dp,
+                    windowInsets = WindowInsets(0, 0, 0, 0)
                 ) {
                     val tabs = listOf(
                         Triple(0, "Tổng quan", Icons.Rounded.Shield),
@@ -434,7 +438,7 @@ private fun OverviewHeroScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "SENTINELDROID V9.2",
+                        text = "SENTINELDROID V10.3",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -2251,7 +2255,7 @@ private fun buildJsonReport(
 ): String {
     val root = JSONObject()
     val cacheStats = DnsCache.stats.value
-    root.put("version", "10.2")
+    root.put("version", "10.3")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

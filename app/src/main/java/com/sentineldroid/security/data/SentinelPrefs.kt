@@ -63,6 +63,18 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getInt(KEY_FEED_COUNT, 0)
         set(value) = prefs.edit().putInt(KEY_FEED_COUNT, value).apply()
 
+    var autoCheckAppUpdate: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CHECK_APP_UPDATE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_APP_UPDATE, value).apply()
+
+    var lastUpdateCheckMs: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, value).apply()
+
+    var dismissedUpdateVersion: String
+        get() = prefs.getString(KEY_DISMISSED_UPDATE_VERSION, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_DISMISSED_UPDATE_VERSION, value.trim()).apply()
+
     fun getCustomBlockedDomains(): Set<String> {
         return prefs.getStringSet(KEY_CUSTOM_BLOCKS, emptySet())
             ?.map { it.lowercase().trim() }
@@ -107,6 +119,9 @@ class SentinelPrefs(context: Context) {
         private const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
         private const val KEY_FEED_UPDATED = "feed_last_updated"
         private const val KEY_FEED_COUNT = "feed_domain_count"
+        private const val KEY_AUTO_CHECK_APP_UPDATE = "auto_check_app_update"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_DISMISSED_UPDATE_VERSION = "dismissed_update_version"
         const val DEFAULT_DNS = "9.9.9.9"
         const val DEFAULT_DOH_ENDPOINT = "https://dns.quad9.net/dns-query"
 

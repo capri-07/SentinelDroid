@@ -35,7 +35,8 @@ object AppUpdater {
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 30_000
-    private const val USER_AGENT = "SentinelDroid-Updater/10.4"
+    private const val USER_AGENT = "SentinelDroid-Updater/10.6"
+    const val AUTO_CHECK_COOLDOWN_MS = 6L * 60L * 60L * 1000L
 
     fun checkLatest(currentVersion: String): Result<UpdateInfo> {
         var conn: HttpURLConnection? = null

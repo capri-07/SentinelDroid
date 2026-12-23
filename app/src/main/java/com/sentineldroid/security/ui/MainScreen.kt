@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +95,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -196,7 +198,27 @@ fun MainScreen(
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showBootSplash by rememberSaveable { mutableStateOf(true) }
+    var pendingUpdateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+
+    LaunchedEffect(showBootSplash) {
+        if (!showBootSplash && prefs.autoCheckAppUpdate) {
+            val now = System.currentTimeMillis()
+            if (now - prefs.lastUpdateCheckMs >= AppUpdater.AUTO_CHECK_COOLDOWN_MS) {
+                val res = withContext(Dispatchers.IO) {
+                    AppUpdater.checkLatest(BuildConfig.VERSION_NAME)
+                }
+                res.onSuccess { info ->
+                    prefs.lastUpdateCheckMs = now
+                    if (info.isUpdateAvailable && info.latestVersion != prefs.dismissedUpdateVersion) {
+                        pendingUpdateInfo = info
+                        showUpdateDialog = true
+                    }
+                }
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
     LiquidGlassBackdrop {
@@ -385,6 +407,17 @@ fun MainScreen(
         visible = showBootSplash,
         onFinished = { showBootSplash = false }
     )
+    val autoUpdateTarget = pendingUpdateInfo
+    if (showUpdateDialog && autoUpdateTarget != null) {
+        AppUpdateDialog(
+            info = autoUpdateTarget,
+            onDismiss = { showUpdateDialog = false },
+            onSkipVersion = {
+                prefs.dismissedUpdateVersion = autoUpdateTarget.latestVersion
+                showUpdateDialog = false
+            }
+        )
+    }
     }
 }
 
@@ -447,7 +480,7 @@ private fun OverviewHeroScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "SENTINELDROID V10.4",
+                        text = "SENTINELDROID V10.6",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -2484,7 +2517,7 @@ private fun buildJsonReport(
 ): String {
     val root = JSONObject()
     val cacheStats = DnsCache.stats.value
-    root.put("version", "10.4")
+    root.put("version", "10.6")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)
@@ -2513,4 +2546,156 @@ private fun buildJsonReport(
     }
     root.put("high_risk_apps", highRisk)
     return root.toString(2)
+}
+
+
+@Composable
+private fun AppUpdateDialog(
+    info: UpdateInfo,
+    onDismiss: () -> Unit,
+    onSkipVersion: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var downloadedApk by remember { mutableStateOf<File?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+
+    val sizeMb = if (info.apkSizeBytes > 0L) {
+        "%.1f MB".format(info.apkSizeBytes / (1024.0 * 1024.0))
+    } else {
+        "APK"
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isDownloading) onDismiss() },
+        containerColor = SentinelColors.SurfaceElevated,
+        titleContentColor = SentinelColors.TextPrimary,
+        textContentColor = SentinelColors.TextSecondary,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = null,
+                    tint = SentinelColors.SignalEmerald
+                )
+                Text(
+                    text = "Có bản mới v${info.latestVersion}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)) {
+                Text(
+                    text = "Phiên bản hiện tại: v${info.currentVersion} → Mới: v${info.latestVersion} ($sizeMb)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = SentinelColors.SignalEmerald
+                )
+                if (info.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = info.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SentinelColors.TextSecondary,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text(
+                        text = "Bấm 'Cập nhật ngay' để tải ngầm, kiểm tra SHA-256 và cài đè trực tiếp không cần mở GitHub.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+
+                if (isDownloading) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { downloadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = SentinelColors.SignalEmerald,
+                        trackColor = SentinelColors.SurfaceBar
+                    )
+                    Text(
+                        text = "Đang tải & xác thực SHA-256: $downloadProgress%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+
+                if (statusText != null) {
+                    Text(
+                        text = statusText!!,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (statusIsError) SentinelColors.SignalRed else SentinelColors.SignalEmerald
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            val readyApk = downloadedApk
+            Button(
+                onClick = {
+                    if (readyApk != null && readyApk.exists()) {
+                        val opened = AppUpdater.launchInstaller(context, readyApk)
+                        if (!opened) {
+                            statusText = "Cấp quyền 'Cài đặt ứng dụng không rõ nguồn gốc' rồi bấm lại."
+                            statusIsError = false
+                        }
+                    } else {
+                        isDownloading = true
+                        downloadProgress = 0
+                        statusText = null
+                        statusIsError = false
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                AppUpdater.downloadAndVerifyApk(context, info) { pct ->
+                                    scope.launch(Dispatchers.Main) { downloadProgress = pct }
+                                }
+                            }
+                            isDownloading = false
+                            res.onSuccess { file ->
+                                downloadedApk = file
+                                val opened = AppUpdater.launchInstaller(context, file)
+                                statusText = if (opened) {
+                                    "Đã xác thực SHA-256. Đang mở trình cài đặt..."
+                                } else {
+                                    "Đã tải xong! Cấp quyền cài ứng dụng rồi bấm 'Cài đặt v${info.latestVersion}'."
+                                }
+                                statusIsError = false
+                            }.onFailure { err ->
+                                statusText = err.message ?: "Tải bản cập nhật thất bại."
+                                statusIsError = true
+                            }
+                        }
+                    }
+                },
+                enabled = !isDownloading,
+                colors = ButtonDefaults.buttonColors(containerColor = SentinelColors.SignalEmerald, contentColor = SentinelColors.OnSignalEmerald)
+            ) {
+                Text(
+                    if (readyApk != null && readyApk.exists()) "Cài đặt v${info.latestVersion}"
+                    else "Cập nhật ngay"
+                )
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onSkipVersion, enabled = !isDownloading) {
+                    Text("Bỏ qua bản này", color = SentinelColors.TextSecondary)
+                }
+                TextButton(onClick = onDismiss, enabled = !isDownloading) {
+                    Text("Để sau")
+                }
+            }
+        }
+    )
 }

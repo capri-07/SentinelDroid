@@ -79,6 +79,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -97,6 +98,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,6 +118,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sentineldroid.security.BuildConfig
+import com.sentineldroid.security.updater.AppUpdater
+import com.sentineldroid.security.updater.UpdateInfo
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.sentineldroid.security.ai.AgentAction
 import com.sentineldroid.security.ai.AgentActionType
 import com.sentineldroid.security.ai.AgentReport
@@ -438,7 +447,7 @@ private fun OverviewHeroScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "SENTINELDROID V10.3",
+                        text = "SENTINELDROID V10.4",
                         style = MaterialTheme.typography.labelMedium,
                         color = SentinelColors.TextSecondary,
                         fontFamily = FontFamily.Monospace
@@ -1887,6 +1896,10 @@ private fun SystemChecklistScreen(
             HorizontalDivider(color = SentinelColors.DividerHairline)
             Spacer(Modifier.height(SentinelSpacing.lg))
             RemoteIocConfigSection(prefs = prefs)
+            Spacer(Modifier.height(SentinelSpacing.xl))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Spacer(Modifier.height(SentinelSpacing.lg))
+            AppUpdateSection()
         }
     }
 }
@@ -2190,6 +2203,222 @@ private fun RemoteIocConfigSection(prefs: SentinelPrefs) {
 }
 
 @Composable
+private fun AppUpdateSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVersion = BuildConfig.VERSION_NAME
+
+    var isChecking by remember { mutableStateOf(false) }
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var downloadedApk by remember { mutableStateOf<File?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "CẬP NHẬT ỨNG DỤNG (GITHUB)",
+                style = MaterialTheme.typography.labelMedium,
+                color = SentinelColors.TextSecondary
+            )
+            Text(
+                "v$currentVersion",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                color = SentinelColors.SignalBlue
+            )
+        }
+
+        OutlinedButton(
+            onClick = {
+                isChecking = true
+                statusText = null
+                statusIsError = false
+                downloadedApk = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        AppUpdater.checkLatest(currentVersion)
+                    }
+                    isChecking = false
+                    result.onSuccess { info ->
+                        updateInfo = info
+                        if (info.isUpdateAvailable) {
+                            statusText = "Có bản mới v${info.latestVersion}!"
+                            statusIsError = false
+                        } else if (info.apkUrl == null) {
+                            statusText = "Bản v${info.latestVersion} chưa đính kèm file APK."
+                            statusIsError = true
+                        } else {
+                            statusText = "Bạn đang dùng bản mới nhất (v$currentVersion)."
+                            statusIsError = false
+                        }
+                    }.onFailure { err ->
+                        statusText = err.message ?: "Không kiểm tra được bản cập nhật."
+                        statusIsError = true
+                    }
+                }
+            },
+            enabled = !isChecking && !isDownloading,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) {
+            if (isChecking) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = SentinelColors.SignalEmerald
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Đang kiểm tra GitHub Releases...")
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Kiểm tra bản cập nhật")
+            }
+        }
+
+        val info = updateInfo
+        if (info != null && info.isUpdateAvailable) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(
+                        shape = MaterialTheme.shapes.medium,
+                        accentTint = SentinelColors.SignalEmerald,
+                        topAlpha = 0.14f,
+                        bottomAlpha = 0.05f,
+                        strongRim = true
+                    )
+                    .padding(SentinelSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+            ) {
+                val sizeMb = if (info.apkSizeBytes > 0L) {
+                    "%.1f MB".format(info.apkSizeBytes / (1024.0 * 1024.0))
+                } else {
+                    "APK"
+                }
+                Text(
+                    "Bản mới: v${info.latestVersion} ($sizeMb)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SentinelColors.SignalEmerald
+                )
+                if (info.releaseNotes.isNotBlank()) {
+                    Text(
+                        info.releaseNotes,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (isDownloading) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { downloadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = SentinelColors.SignalEmerald,
+                        trackColor = SentinelColors.SurfaceElevated
+                    )
+                    Text(
+                        "Đang tải & kiểm tra SHA-256: $downloadProgress%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+                val readyApk = downloadedApk
+                Button(
+                    onClick = {
+                        if (readyApk != null && readyApk.exists()) {
+                            val opened = AppUpdater.launchInstaller(context, readyApk)
+                            if (!opened) {
+                                statusText = "Cấp quyền 'Cài đặt ứng dụng không rõ nguồn gốc' rồi bấm lại nút cài."
+                                statusIsError = false
+                            }
+                        } else {
+                            isDownloading = true
+                            downloadProgress = 0
+                            statusText = null
+                            statusIsError = false
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    AppUpdater.downloadAndVerifyApk(context, info) { pct ->
+                                        scope.launch(Dispatchers.Main) { downloadProgress = pct }
+                                    }
+                                }
+                                isDownloading = false
+                                res.onSuccess { file ->
+                                    downloadedApk = file
+                                    val opened = AppUpdater.launchInstaller(context, file)
+                                    statusText = if (opened) {
+                                        "Đã kiểm tra SHA-256 hợp lệ. Đang mở trình cài đặt..."
+                                    } else {
+                                        "Đã tải xong! Cấp quyền cài ứng dụng rồi bấm 'Cài đặt v${info.latestVersion}'."
+                                    }
+                                    statusIsError = false
+                                }.onFailure { err ->
+                                    statusText = err.message ?: "Tải bản cập nhật thất bại."
+                                    statusIsError = true
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isDownloading,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        if (readyApk != null && readyApk.exists()) {
+                            "Cài đặt v${info.latestVersion}"
+                        } else {
+                            "Tải & cập nhật v${info.latestVersion}"
+                        }
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Không mở được trình duyệt", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Mở trang GitHub Releases", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        if (statusText != null) {
+            Text(
+                text = statusText!!,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (statusIsError) SentinelColors.SignalRed else SentinelColors.SignalEmerald
+            )
+        }
+    }
+}
+
+@Composable
 private fun sentinelSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = SentinelColors.OnSignalEmerald,
     checkedTrackColor = SentinelColors.SignalEmerald,
@@ -2255,7 +2484,7 @@ private fun buildJsonReport(
 ): String {
     val root = JSONObject()
     val cacheStats = DnsCache.stats.value
-    root.put("version", "10.3")
+    root.put("version", "10.4")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)

@@ -3,7 +3,7 @@
 **Bảo vệ Android 10+ gọn nhẹ, không quảng cáo, không theo dõi — mã nguồn mở hoàn toàn.**  
 Chặn web độc hại ngay tầng DNS, quét sạch APK lạ trước khi cài, và tự cập nhật trực tiếp trong app chỉ với một lần chạm.
 
-**[Tải ngay SentinelDroid v10.6 (APK)](https://github.com/capri-07/SentinelDroid/releases/latest)**
+**[Tải ngay SentinelDroid v10.7 (APK)](https://github.com/capri-07/SentinelDroid/releases/latest)**
 
 ---
 
@@ -21,7 +21,7 @@ Phần lớn app bảo mật miễn phí trên Play Store nhồi nhét quảng c
 
 ## Tải về & cài đặt (30 giây)
 
-1. Bấm vào **[GitHub Releases (Latest)](https://github.com/capri-07/SentinelDroid/releases/latest)** và tải **`SentinelDroid-v10.6.apk`**.
+1. Bấm vào **[GitHub Releases (Latest)](https://github.com/capri-07/SentinelDroid/releases/latest)** và tải **`SentinelDroid-v10.7.apk`**.
 2. Mở file `.apk` để cài đặt (cho phép trình duyệt cài ứng dụng nếu Android hỏi).
 3. Mở SentinelDroid, bật **Tường lửa DNS** là máy đã được bảo vệ ngay lập tức.
 
@@ -80,7 +80,7 @@ Không có API key thì **quét file/APK cục bộ vẫn hoạt động đầy 
 Mỗi bản release đều kèm file `SentinelDroid-v*.apk.sha256`. Nếu muốn tự đối chiếu trước khi cài:
 
 ```bash
-sha256sum -c SentinelDroid-v10.6.apk.sha256
+sha256sum -c SentinelDroid-v10.7.apk.sha256
 ```
 
 ## Quyền riêng tư & API Key

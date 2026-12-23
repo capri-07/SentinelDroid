@@ -56,6 +56,25 @@ Không có API key thì **mọi tính năng bảo mật của SentinelDroid vẫ
 - **Kết quả & hành động 1 chạm**: Ứng dụng tự lọc phần suy luận nội bộ (`thought: true`), hiển thị kết luận ngắn gọn dễ hiểu kèm các nút xử lý nhanh như: **Bật tường lửa DNS/DoH**, **Tải Threat Feed ngay**, **Thu hồi quyền ứng dụng**, **Gỡ ứng dụng rủi ro**, hoặc **Xem cảnh báo hệ thống**.
 - **Tự dự phòng an toàn**: Nếu bạn chưa nhập key, key sai (`HTTP 401/403`), hết hạn mức (`HTTP 429`), hoặc mất mạng, app sẽ tự động chuyển về bộ phân tích heuristic cục bộ ngay trên máy.
 
+## Hướng dẫn lấy & dùng VirusTotal API Key (tùy chọn)
+
+Không có API key thì **quét file/APK cục bộ vẫn hoạt động đầy đủ** (30 luật IOC, Shannon Entropy, `SentinelBloomFilter` và threat feed offline). Nếu muốn đối chiếu thêm mã băm (**SHA-256**) với cơ sở dữ liệu VirusTotal:
+
+### 1. Lấy API Key miễn phí từ VirusTotal
+1. Truy cập **[VirusTotal](https://www.google.com/search?q=https%3A%2F%2Fwww.virustotal.com)** → bấm **Sign up** (*Join our community*) để tạo tài khoản miễn phí.
+2. Đăng nhập xong, bấm vào **ảnh đại diện / tên tài khoản** ở góc trên bên phải → chọn **API Key** (*My API key*).
+3. Sao chép chuỗi API Key cá nhân *(giữ bí mật, không chia sẻ công khai hoặc commit lên GitHub)*.
+
+### 2. Nhập vào SentinelDroid
+1. Mở app → chuyển sang tab **Hệ thống**.
+2. Dán key vào ô **VirusTotal API Key** rồi lưu cục bộ.
+
+### 3. Cách VirusTotal hoạt động bên trong app
+- **Kết nối trực tiếp từ máy bạn**: Khi quét file/APK hoặc tra cứu hash, app gọi thẳng REST API v3 của VirusTotal (`GET https://www.virustotal.com/api/v3/files/{sha256}`) kèm header `x-apikey`, không đi qua server trung gian nào.
+- **Gửi gì đi?**: App tự tính mã băm **SHA-256** ngay trên thiết bị và **chỉ gửi chuỗi hash này** lên VirusTotal. App **không** tải file APK gốc hay dữ liệu cá nhân của bạn lên máy chủ.
+- **Kết quả & kết hợp phân tích cục bộ**: Nếu mã băm tồn tại trong cơ sở dữ liệu VirusTotal, kết quả phát hiện từ các engine bảo mật được hiển thị kết hợp cùng điểm rủi ro cục bộ (30 luật IOC, Shannon Entropy, `SentinelBloomFilter` `SNTL v1`) để bạn dễ quyết định kiểm tra hay gỡ ứng dụng.
+- **Giới hạn & tự dự phòng an toàn**: Gói Public API miễn phí giới hạn **4 yêu cầu/phút** và **500 yêu cầu/ngày** (chỉ dùng cho mục đích cá nhân, phi thương mại). Key chỉ lưu cục bộ trong `SharedPreferences`. Nếu chưa nhập key, key sai, hết hạn mức (`HTTP 429`), hoặc mất mạng, app vẫn hoàn tất quét cục bộ bình thường.
+
 ## Kiểm tra tính toàn vẹn APK (tùy chọn)
 
 Mỗi bản release đều kèm file `SentinelDroid-v*.apk.sha256`. Nếu muốn tự đối chiếu trước khi cài:

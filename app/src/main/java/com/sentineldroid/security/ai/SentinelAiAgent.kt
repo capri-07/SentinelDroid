@@ -7,6 +7,7 @@ import com.sentineldroid.security.scanner.AppAuditor
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
+import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DoHResolver
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.ThreatBlocklist
@@ -71,6 +72,11 @@ object SentinelAiAgent {
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     const val DEFAULT_THINKING_LEVEL = "high"
 
+    private data class GeminiCallResult(
+        val text: String?,
+        val errorLabel: String? = null
+    )
+
     suspend fun runFullAssessment(
         context: Context,
         apiKey: String,
@@ -84,7 +90,7 @@ object SentinelAiAgent {
         val steps = mutableListOf(
             AgentStep("posture", "Kiểm tra tư thế thiết bị", "Đang chờ...", AgentStepState.PENDING),
             AgentStep("apps", "Kiểm toán ứng dụng cài đặt", "Đang chờ...", AgentStepState.PENDING),
-            AgentStep("firewall", "Đối chiếu tường lửa & DoH", "Đang chờ...", AgentStepState.PENDING),
+            AgentStep("firewall", "Đối chiếu tường lửa, DoH & Cache", "Đang chờ...", AgentStepState.PENDING),
             AgentStep("file", "Phân tích file mục tiêu", "Đang chờ...", AgentStepState.PENDING),
             AgentStep("reason", "AI Agent suy luận & lập phương án", "Đang chờ...", AgentStepState.PENDING)
         )
@@ -117,10 +123,11 @@ object SentinelAiAgent {
             if (criticalApps.isEmpty()) AgentStepState.DONE else AgentStepState.WARN
         )
 
-        // Step 3: Firewall & DoH telemetry
-        updateStep(2, "Đang kiểm tra trạng thái VPN, DoH & Threat Feed...", AgentStepState.RUNNING)
+        // Step 3: Firewall, DoH & DNS cache telemetry
+        updateStep(2, "Đang kiểm tra trạng thái VPN, DoH, Cache & Threat Feed...", AgentStepState.RUNNING)
         val fw = FirewallState.state.value
         val doh = DoHResolver.stats.value
+        val cache = DnsCache.stats.value
         val activeFeedCount = maxOf(feedDomainCount, ThreatBlocklist.externalDomainCount())
         val recentBlocked = fw.logs.filter { it.blocked }.take(5).map { it.domain }.distinct()
         updateStep(
@@ -128,6 +135,9 @@ object SentinelAiAgent {
             buildString {
                 append(if (fw.isRunning) "VPN bật" else "VPN tắt")
                 append(if (dohEnabled) " • DoH (${doh.successCount} OK)" else " • UDP")
+                if (cache.hits + cache.misses > 0) {
+                    append(" • Cache ${cache.hitRatePercent()}%")
+                }
                 append(" • $activeFeedCount domain")
             },
             if (fw.isRunning && activeFeedCount > 0) AgentStepState.DONE else AgentStepState.WARN
@@ -183,6 +193,7 @@ object SentinelAiAgent {
                 dohEnabled = dohEnabled,
                 dohOk = doh.successCount,
                 dohFallback = doh.fallbackCount,
+                cacheHitRate = cache.hitRatePercent(),
                 feedCount = activeFeedCount,
                 blockedQueries = fw.blockedQueries,
                 totalQueries = fw.totalQueries,
@@ -190,17 +201,18 @@ object SentinelAiAgent {
                 targetFile = targetFile
             )
             val activeModel = if (modelName == "gemini-2.5-flash") DEFAULT_MODEL else modelName
-            val aiResult = callGeminiApi(trimmedKey, activeModel, thinkingLevel, prompt)
-            if (aiResult != null) {
+            val aiCall = callGeminiApi(trimmedKey, activeModel, thinkingLevel, prompt)
+            if (aiCall.text != null) {
                 Triple(
                     "$activeModel ($thinkingLevel)",
-                    extractHeadline(aiResult, threatLevel),
-                    aiResult.trim()
+                    extractHeadline(aiCall.text, threatLevel),
+                    aiCall.text.trim()
                 )
             } else {
                 val fallback = buildOfflineSummary(threatLevel, offlineCorrelations, targetFile, criticalApps.firstOrNull())
+                val reason = aiCall.errorLabel ?: "API lỗi"
                 Triple(
-                    "Offline Agent (API lỗi, tự fallback)",
+                    "Offline Agent ($reason)",
                     fallback.first,
                     fallback.second
                 )
@@ -258,14 +270,21 @@ object SentinelAiAgent {
         if (targetFile != null) {
             val iocText = targetFile.iocFindings.joinToString(" ").lowercase()
             val hasEvasion = iocText.contains("dexclassloader") || iocText.contains("inmemory") || targetFile.entropy > 7.65
-            val hasExfil = iocText.contains("telegram") || iocText.contains("discord") || iocText.contains("webhook") || iocText.contains("ngrok")
+            val hasExfil = iocText.contains("telegram") || iocText.contains("discord") ||
+                iocText.contains("webhook") || iocText.contains("ngrok") || iocText.contains("onion.ws")
+            val hasMasquerade = targetFile.suspiciousEntries.any {
+                it.contains("Ngụy trang") || it.contains("Zip Slip") || it.contains("ZIP Bomb")
+            }
+            if (hasMasquerade) {
+                list.add("Cảnh báo ngụy trang / cấu trúc archive nguy hiểm (double-extension, Zip Slip hoặc ZIP Bomb).")
+            }
             if (hasEvasion && hasExfil) {
                 list.add("Chuỗi tấn công dropper: file vừa có dấu hiệu nén/nạp code động vừa có kênh tuồn dữ liệu ra ngoài (C2/Exfil).")
             } else if (targetFile.entropy > 7.65) {
                 list.add("File mục tiêu có Entropy cao (${"%.2f".format(targetFile.entropy)}/8.00), nghi bị pack hoặc mã hóa payload.")
             }
             if (targetFile.suspiciousEntries.isNotEmpty()) {
-                list.add("Phát hiện ${targetFile.suspiciousEntries.size} file nghi payload ẩn bên trong thư mục assets/ hoặc res/raw/.")
+                list.add("Phát hiện ${targetFile.suspiciousEntries.size} dấu hiệu payload ẩn/bất thường bên trong archive.")
             }
             if (targetFile.signatureHit != null) {
                 list.add("Khớp chữ ký ngoại tuyến: ${targetFile.signatureHit}")
@@ -286,7 +305,7 @@ object SentinelAiAgent {
             list.add("Có ${sideloadApps.size} ứng dụng cài từ nguồn ngoài, làm tăng bề mặt tấn công.")
         }
         if (!vpnRunning) {
-            list.add("Tường lửa DNS cục bộ đang tắt, không thể chặn domain C2/phishing theo thời gian thực.")
+            list.add("Tường lửa DNS cục bộ đang tắt, không thể chặn domain C2/phishing/DGA theo thời gian thực.")
         } else if (!dohEnabled) {
             list.add("Tường lửa đang chạy UDP cổng 53 không mã hóa. Nên bật DoH để chống nghe lén/chặn DNS.")
         }
@@ -372,6 +391,7 @@ object SentinelAiAgent {
         dohEnabled: Boolean,
         dohOk: Int,
         dohFallback: Int,
+        cacheHitRate: Int,
         feedCount: Int,
         blockedQueries: Long,
         totalQueries: Long,
@@ -385,7 +405,7 @@ object SentinelAiAgent {
         sb.appendLine("Các dòng sau: Giải thích chuỗi rủi ro chính (nếu có) và hành động ưu tiên người dùng cần làm ngay.")
         sb.appendLine()
         sb.appendLine("- Posture score: ${posture.score}/100, failed checks: ${posture.checks.filter { !it.passed }.map { it.title }}")
-        sb.appendLine("- VPN running: $vpnRunning, DoH enabled: $dohEnabled (ok=$dohOk, fallback=$dohFallback), threat feed domains: $feedCount")
+        sb.appendLine("- VPN running: $vpnRunning, DoH enabled: $dohEnabled (ok=$dohOk, fallback=$dohFallback, cacheHitRate=$cacheHitRate%), threat feed domains: $feedCount")
         sb.appendLine("- DNS queries: blocked=$blockedQueries / total=$totalQueries, recent blocked=$recentBlocked")
         sb.appendLine("- Sideloaded apps: $sideloadCount, high/critical apps: ${criticalApps.take(5).map { "${it.appName}(${it.riskScore}, sideload=${it.isSideloaded})" }}")
         if (targetFile != null) {
@@ -418,12 +438,38 @@ object SentinelAiAgent {
         }
     }
 
+    /**
+     * Parses non-thought response text parts from Gemini REST API response JSON.
+     * Skips internal reasoning parts marked with "thought": true.
+     */
+    internal fun extractResponseText(body: String): String? {
+        val root = JSONObject(body)
+        val candidates = root.optJSONArray("candidates") ?: return null
+        if (candidates.length() == 0) return null
+        val parts = candidates.getJSONObject(0)
+            .optJSONObject("content")
+            ?.optJSONArray("parts") ?: return null
+        if (parts.length() == 0) return null
+
+        val sb = StringBuilder()
+        for (i in 0 until parts.length()) {
+            val part = parts.optJSONObject(i) ?: continue
+            if (part.optBoolean("thought", false)) continue
+            val text = part.optString("text", "")
+            if (text.isNotEmpty()) {
+                if (sb.isNotEmpty()) sb.append('\n')
+                sb.append(text)
+            }
+        }
+        return sb.toString().trim().takeIf { it.isNotEmpty() }
+    }
+
     private fun callGeminiApi(
         apiKey: String,
         modelName: String,
         thinkingLevel: String,
         prompt: String
-    ): String? {
+    ): GeminiCallResult {
         var conn: HttpURLConnection? = null
         return try {
             val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey"
@@ -433,7 +479,7 @@ object SentinelAiAgent {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("User-Agent", "SentinelDroid-Android/8.1")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/10.0")
             }
 
             val payload = JSONObject().apply {
@@ -464,21 +510,28 @@ object SentinelAiAgent {
                 out.flush()
             }
 
-            if (conn.responseCode !in 200..299) {
-                return null
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errLabel = when (code) {
+                    401, 403 -> "API Key sai/bị chặn (HTTP $code)"
+                    429 -> "Vượt hạn mức API (HTTP 429)"
+                    404 -> "Model không tồn tại (HTTP 404)"
+                    else -> "API lỗi HTTP $code"
+                }
+                return GeminiCallResult(text = null, errorLabel = errLabel)
             }
 
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(body)
-            val candidates = root.optJSONArray("candidates") ?: return null
-            if (candidates.length() == 0) return null
-            val parts = candidates.getJSONObject(0)
-                .optJSONObject("content")
-                ?.optJSONArray("parts") ?: return null
-            if (parts.length() == 0) return null
-            parts.getJSONObject(0).optString("text", "").takeIf { it.isNotBlank() }
+            val text = extractResponseText(body)
+            if (text != null) {
+                GeminiCallResult(text = text)
+            } else {
+                GeminiCallResult(text = null, errorLabel = "Phản hồi AI rỗng")
+            }
+        } catch (_: java.net.SocketTimeoutException) {
+            GeminiCallResult(text = null, errorLabel = "API timeout")
         } catch (_: Exception) {
-            null
+            GeminiCallResult(text = null, errorLabel = "Lỗi kết nối AI")
         } finally {
             conn?.disconnect()
         }

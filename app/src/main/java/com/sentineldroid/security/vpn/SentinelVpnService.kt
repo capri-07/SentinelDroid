@@ -51,9 +51,9 @@ class SentinelVpnService : VpnService() {
             }
             else -> {
                 val modeText = if (prefs.dohEnabled) {
-                    "Đang bảo vệ DNS (DoH mã hóa)"
+                    "Đang bảo vệ DNS (DoH + Cache TTL)"
                 } else {
-                    "Đang bảo vệ lưu lượng DNS (UDP)"
+                    "Đang bảo vệ lưu lượng DNS (UDP + Cache)"
                 }
                 startForeground(NOTIFICATION_ID, buildNotification(modeText))
                 startVpn()
@@ -116,6 +116,22 @@ class SentinelVpnService : VpnService() {
                             output.flush()
                         }
                     } else {
+                        val cacheKey = DnsCache.buildKey(parsed.domain, parsed.dnsPayload)
+                        val cachedResponse = DnsCache.get(cacheKey, parsed.dnsPayload)
+                        if (cachedResponse != null) {
+                            FirewallState.recordQuery(
+                                domain = parsed.domain,
+                                blocked = false,
+                                reason = "${match.reason} [CACHE]"
+                            )
+                            val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, cachedResponse)
+                            synchronized(writeLock) {
+                                output.write(replyPacket)
+                                output.flush()
+                            }
+                            continue
+                        }
+
                         val currentUpstream = prefs.upstreamDns
                         val useDoh = prefs.dohEnabled
                         val dohEndpoint = SentinelPrefs.dohEndpointFor(currentUpstream)
@@ -133,6 +149,10 @@ class SentinelVpnService : VpnService() {
                                 }
                             } else {
                                 response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
+                            }
+
+                            if (response != null) {
+                                DnsCache.put(cacheKey, response)
                             }
 
                             FirewallState.recordQuery(
@@ -191,6 +211,7 @@ class SentinelVpnService : VpnService() {
         } catch (_: Exception) {
         }
         vpnInterface = null
+        DnsCache.clear()
         FirewallState.setRunning(false, prefs.upstreamDns)
     }
 

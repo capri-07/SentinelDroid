@@ -1,5 +1,7 @@
 package com.sentineldroid.security.vpn
 
+import kotlin.math.ln
+
 data class BlockMatch(
     val blocked: Boolean,
     val reason: String
@@ -60,12 +62,33 @@ object ThreatBlocklist {
         ".flurry.com"
     )
 
+    // Safe CDN / cloud infrastructure suffixes skipped by DGA / tunneling heuristics
+    private val infraAllowSuffixes = listOf(
+        ".cloudfront.net",
+        ".akamaiedge.net",
+        ".akamaihd.net",
+        ".googleusercontent.com",
+        ".gstatic.com",
+        ".googlevideo.com",
+        ".googleapis.com",
+        ".fbcdn.net",
+        ".cdninstagram.com",
+        ".amazonaws.com",
+        ".azureedge.net",
+        ".cloudflare.net",
+        ".fastly.net",
+        ".github.io",
+        ".githubusercontent.com"
+    )
+
     private val heuristicPatterns = listOf(
         Regex("(^|[.-])(coinhive|cryptominer|xmrig|malware|phish|keylog|stealer|ransom)([.-]|$)"),
         Regex("(^|[.-])(c2-server|botnet|trojan|spyware)([.-]|$)")
     )
 
-    private val suspiciousTlds = setOf(".zip", ".mov", ".top", ".gq", ".tk", ".ml", ".cf")
+    private val suspiciousTlds = setOf(".zip", ".mov", ".top", ".gq", ".tk", ".ml", ".cf", ".xyz", ".click")
+    private val lureKeywords = listOf("login", "verify", "bank", "secure", "wallet", "update", "account", "otp", "paypal", "google")
+    private val vowels = setOf('a', 'e', 'i', 'o', 'u')
 
     fun check(domain: String, customBlocked: Set<String>): BlockMatch {
         val d = domain.lowercase().trimEnd('.')
@@ -113,12 +136,64 @@ object ThreatBlocklist {
 
         // 6. High-risk phishing TLDs combined with bank/login lures
         val hasRiskyTld = suspiciousTlds.any { d.endsWith(it) }
-        if (hasRiskyTld && (d.contains("login") || d.contains("verify") || d.contains("bank") ||
-                d.contains("secure") || d.contains("wallet") || d.contains("update"))
-        ) {
+        if (hasRiskyTld && lureKeywords.any { d.contains(it) }) {
             return BlockMatch(true, "Nghi vấn phishing (TLD rủi ro)")
         }
 
+        // 7. Punycode / IDN homograph phishing combined with lure keywords
+        if (d.contains("xn--") && (hasRiskyTld || lureKeywords.any { d.contains(it) })) {
+            return BlockMatch(true, "Nghi vấn giả mạo Punycode (IDN)")
+        }
+
+        // 8. DNS tunneling & DGA (skip known major CDN/cloud suffixes to minimize false positives)
+        val isKnownInfra = infraAllowSuffixes.any { d.endsWith(it) }
+        if (!isKnownInfra) {
+            val labels = d.split('.')
+            if (labels.size >= 2) {
+                for (i in 0 until labels.size - 1) {
+                    val label = labels[i]
+                    if (label.length >= 50 && labelEntropy(label) >= 3.8) {
+                        return BlockMatch(true, "Nghi vấn DNS tunneling (nhãn quá dài)")
+                    }
+                    if (isLikelyDgaLabel(label)) {
+                        return BlockMatch(true, "Nghi vấn DGA / C2 ngẫu nhiên")
+                    }
+                }
+            }
+        }
+
         return BlockMatch(false, "Cho phép")
+    }
+
+    /**
+     * Detects Domain Generation Algorithm (DGA) style labels using length,
+     * Shannon entropy, vowel scarcity, and digit density.
+     */
+    internal fun isLikelyDgaLabel(label: String): Boolean {
+        if (label.length < 16 || label.length > 63) return false
+        val alnum = label.filter { it.isLetterOrDigit() }
+        if (alnum.length < 16) return false
+        // Skip pure hex hashes of CDN versions only when short; DGA typically mixes letters & digits randomly
+        val letters = alnum.count { it.isLetter() }
+        if (letters < 6) return false
+        val vowelRatio = alnum.count { it in vowels }.toDouble() / letters.toDouble()
+        val digitRatio = alnum.count { it.isDigit() }.toDouble() / alnum.length.toDouble()
+        val entropy = labelEntropy(alnum)
+        return entropy >= 3.85 && (vowelRatio < 0.18 || digitRatio >= 0.35)
+    }
+
+    internal fun labelEntropy(s: String): Double {
+        if (s.isEmpty()) return 0.0
+        val counts = HashMap<Char, Int>(26)
+        for (ch in s) {
+            counts[ch] = (counts[ch] ?: 0) + 1
+        }
+        val len = s.length.toDouble()
+        var h = 0.0
+        for (c in counts.values) {
+            val p = c.toDouble() / len
+            h -= p * (ln(p) / ln(2.0))
+        }
+        return h
     }
 }

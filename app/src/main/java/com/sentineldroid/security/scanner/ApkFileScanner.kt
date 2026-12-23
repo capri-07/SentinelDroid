@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -34,7 +35,13 @@ data class FileScanResult(
 )
 
 object ApkFileScanner {
+    private const val MAX_ZIP_ENTRIES = 10_000
+    private const val MAX_TOTAL_INSPECTED_BYTES = 20L * 1024 * 1024
+    private const val MAX_ENTRY_INSPECT_BYTES = 3 * 1024 * 1024
+    private const val HIGH_ASSET_ENTROPY_THRESHOLD = 7.45
+
     private val suspiciousAssetExt = listOf(".sh", ".elf", ".jar", ".dex", ".apk", ".bin")
+    private val disguisedDoubleExtRegex = Regex("\\.(jpg|jpeg|png|webp|gif|pdf|txt|mp3|mp4|doc)\\.(apk|dex|sh|elf|jar|bin)$")
 
     @Volatile
     private var remoteIocSignatures: List<Pair<String, String>> = emptyList()
@@ -54,14 +61,14 @@ object ApkFileScanner {
 
     fun activeRuleCount(): Int = getActiveSignatures().size
 
-    // Expanded YARA-style static IOC rules grouped by threat behavior
+    // Synced with ioc_rules.json (30 built-in YARA-style static IOC rules)
     private val iocSignatures = listOf(
         // Dynamic code loading / evasion
         "DexClassLoader" to "[Evasion] Nạp code động (DexClassLoader)",
         "InMemoryDexClassLoader" to "[Evasion] Nạp mã độc trực tiếp trên RAM (InMemoryDexClassLoader)",
         "PathClassLoader" to "[Evasion] Nạp thư viện động (PathClassLoader)",
         "Base64.decode" to "[Evasion] Giải mã chuỗi ẩn Base64",
-        // C2 & data exfiltration channels
+        // C2, Recon & data exfiltration channels
         "api.telegram.org/bot" to "[Exfil] Tuồn dữ liệu qua Telegram Bot",
         "discord.com/api/webhooks" to "[Exfil] Tuồn dữ liệu qua Discord Webhook",
         "ngrok.io" to "[C2] Đường hầm điều khiển ngrok.io",
@@ -69,19 +76,27 @@ object ApkFileScanner {
         "webhook.site" to "[Exfil] Gửi dữ liệu về webhook.site",
         "pastebin.com/raw" to "[C2] Tải cấu hình/payload từ pastebin raw",
         "paste.ee" to "[C2] Tải payload từ paste.ee",
+        "api.ipify.org" to "[Recon] Dò địa chỉ IP công khai (ipify)",
+        "onion.ws" to "[C2] Tham chiếu proxy mạng ẩn danh Tor (.onion.ws)",
         // Shell & root privilege escalation
         "Runtime.getRuntime" to "[Shell] Gọi lệnh hệ thống (Runtime.exec)",
         "su -c" to "[Root] Thử chạy lệnh với quyền root (su -c)",
         "/system/bin/su" to "[Root] Tham chiếu binary su",
         "chmod 777" to "[Shell] Mở quyền thực thi toàn phần (chmod 777)",
         "magisk" to "[Root] Tham chiếu công cụ Magisk",
-        // Surveillance, SMS & banking trojan abuse
+        // Surveillance, SMS, clipboard & banking trojan abuse
         "AccessibilityService" to "[Trojan] Tham chiếu dịch vụ Trợ năng (Accessibility)",
         "DeviceAdminReceiver" to "[Trojan] Tham chiếu quyền Quản trị thiết bị",
         "MediaProjection" to "[Spyware] Ghi hình/chụp màn hình (MediaProjection)",
         "getDeviceId" to "[Spyware] Thu thập IMEI / Device ID",
         "getLine1Number" to "[Spyware] Đọc số điện thoại SIM",
-        "sendTextMessage" to "[SMS] Gửi SMS ngầm (SmsManager)"
+        "sendTextMessage" to "[SMS] Gửi SMS ngầm (SmsManager)",
+        "getPrimaryClip" to "[Stealer] Đọc nội dung clipboard (nguy cơ cướp ví/OTP)",
+        "AudioRecord" to "[Spyware] Tham chiếu ghi âm trực tiếp (AudioRecord)",
+        "VirtualApp" to "[Cloner] Khung giả lập app ảo (VirtualApp)",
+        "DroidPlugin" to "[Cloner] Khung nạp plugin ẩn (DroidPlugin)",
+        "keylogger" to "[Spyware] Chuỗi dấu hiệu ghi phím (keylogger)",
+        "getLastKnownLocation" to "[Spyware] Truy vấn vị trí GPS cuối cùng"
     )
 
     fun scanUri(context: Context, uri: Uri): FileScanResult {
@@ -120,37 +135,75 @@ object ApkFileScanner {
 
             val suspiciousEntries = mutableListOf<String>()
             val iocFindings = mutableListOf<String>()
+            val matchedNeedles = mutableListOf<String>()
             var isApkOrZip = false
 
             try {
                 ZipInputStream(tempFile.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
+                    var entryCount = 0
                     var inspectedBytes = 0L
                     val foundIocs = mutableSetOf<String>()
+                    val foundNeedles = mutableSetOf<String>()
+                    val activeRules = getActiveSignatures()
+
                     while (entry != null) {
                         isApkOrZip = true
+                        entryCount++
+                        if (entryCount > MAX_ZIP_ENTRIES) {
+                            suspiciousEntries.add("Nghi vấn ZIP Bomb: vượt quá $MAX_ZIP_ENTRIES mục bên trong archive")
+                            break
+                        }
+
                         val name = entry.name
                         val lower = name.lowercase()
-                        if ((lower.startsWith("assets/") || lower.startsWith("res/raw/")) &&
-                            suspiciousAssetExt.any { lower.endsWith(it) }
-                        ) {
+
+                        // Guard against Zip Slip / null-byte path traversal
+                        if (name.contains("..") || name.contains('\u0000')) {
+                            suspiciousEntries.add("Đường dẫn bất thường (Zip Slip): $name")
+                        }
+
+                        // Detect disguised double-extension payloads
+                        if (disguisedDoubleExtRegex.containsMatchIn(lower)) {
+                            suspiciousEntries.add("Ngụy trang phần mở rộng kép: $name")
+                        }
+
+                        val isHiddenAssetPath = lower.startsWith("assets/") || lower.startsWith("res/raw/")
+                        val isSuspiciousAsset = isHiddenAssetPath && suspiciousAssetExt.any { lower.endsWith(it) }
+                        if (isSuspiciousAsset) {
                             suspiciousEntries.add("Payload ẩn trong $name")
                         }
-                        if (lower.endsWith(".dex") || lower.endsWith(".xml") ||
+
+                        val shouldInspectContent = isSuspiciousAsset ||
+                            lower.endsWith(".dex") || lower.endsWith(".xml") ||
                             lower.endsWith(".sh") || lower.endsWith(".txt") ||
                             lower.endsWith(".so")
-                        ) {
-                            if (inspectedBytes < 16 * 1024 * 1024) {
-                                val content = zis.readBytesLimited(3 * 1024 * 1024)
-                                inspectedBytes += content.size
-                                val text = String(content, Charsets.ISO_8859_1)
-                                for ((needle, desc) in getActiveSignatures()) {
-                                    if (needle in text && foundIocs.add(desc)) {
+
+                        if (shouldInspectContent && inspectedBytes < MAX_TOTAL_INSPECTED_BYTES && !entry.isDirectory) {
+                            val content = zis.readBytesLimited(MAX_ENTRY_INSPECT_BYTES)
+                            inspectedBytes += content.size
+
+                            // Per-entry entropy check catches small packed payloads inside large normal APKs
+                            if (isSuspiciousAsset && content.size >= 1024) {
+                                val entryEntropy = computeBytesEntropy(content)
+                                if (entryEntropy > HIGH_ASSET_ENTROPY_THRESHOLD) {
+                                    suspiciousEntries.add("Asset nén/mã hóa cao (${"%.2f".format(entryEntropy)}): $name")
+                                }
+                            }
+
+                            val text = String(content, Charsets.ISO_8859_1)
+                            for ((needle, desc) in activeRules) {
+                                if (needle in text) {
+                                    if (foundNeedles.add(needle)) {
+                                        matchedNeedles.add(needle)
+                                    }
+                                    if (foundIocs.add(desc)) {
                                         iocFindings.add(desc)
                                     }
                                 }
                             }
                         }
+
                         zis.closeEntry()
                         entry = zis.nextEntry
                     }
@@ -191,7 +244,8 @@ object ApkFileScanner {
                 declaredPermissions = declaredPerms,
                 iocFindings = iocFindings,
                 entropy = entropy,
-                suspiciousEntries = suspiciousEntries
+                suspiciousEntries = suspiciousEntries,
+                matchedNeedles = matchedNeedles
             )
             val finalScore = score.coerceIn(0, 100)
             val level = when {
@@ -260,6 +314,15 @@ object ApkFileScanner {
         }
     }
 
+    private fun computeBytesEntropy(bytes: ByteArray): Double {
+        if (bytes.isEmpty()) return 0.0
+        val freq = LongArray(256)
+        for (b in bytes) {
+            freq[b.toInt() and 0xFF]++
+        }
+        return computeEntropy(freq, bytes.size.toLong())
+    }
+
     private fun computeEntropy(freq: LongArray, total: Long): Double {
         if (total <= 0L) return 0.0
         var h = 0.0
@@ -284,7 +347,7 @@ object ApkFileScanner {
     }
 
     private fun ZipInputStream.readBytesLimited(maxBytes: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
+        val out = ByteArrayOutputStream()
         val buf = ByteArray(8192)
         var total = 0
         while (total < maxBytes) {

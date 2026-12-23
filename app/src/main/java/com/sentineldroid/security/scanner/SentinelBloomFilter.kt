@@ -3,6 +3,7 @@ package com.sentineldroid.security.scanner
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.ln
@@ -11,7 +12,7 @@ import kotlin.math.ln
  * Self-contained probabilistic Bloom filter for O(k) offline malware hash lookups
  * (inspired by Hypatia's architecture, implemented in pure Kotlin with zero extra deps).
  *
- * Binary format:
+ * Binary format (SNTL v1):
  * - Magic: 4 bytes ("SNTL")
  * - Version: Int (1)
  * - Bit count: Int
@@ -69,12 +70,20 @@ class SentinelBloomFilter private constructor(
             out.writeInt(bits.size)
             out.write(bits)
         }
-        if (file.exists()) file.delete()
-        tmp.renameTo(file)
+        if (file.exists() && !file.delete()) {
+            tmp.delete()
+            throw IOException("Không thể ghi đè file Bloom DB: ${file.name}")
+        }
+        if (!tmp.renameTo(file)) {
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
     }
 
     private fun hashPair(input: String): Pair<Long, Long> {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        val md = sha256ThreadLocal.get() ?: MessageDigest.getInstance("SHA-256")
+        md.reset()
+        val digest = md.digest(input.toByteArray(Charsets.UTF_8))
         var h1 = 0L
         var h2 = 0L
         for (i in 0 until 8) {
@@ -90,6 +99,10 @@ class SentinelBloomFilter private constructor(
     companion object {
         private val MAGIC = byteArrayOf('S'.code.toByte(), 'N'.code.toByte(), 'T'.code.toByte(), 'L'.code.toByte())
         private const val FORMAT_VERSION = 1
+
+        private val sha256ThreadLocal = ThreadLocal.withInitial {
+            MessageDigest.getInstance("SHA-256")
+        }
 
         fun create(expectedInsertions: Int, falsePositiveRate: Double = 0.001): SentinelBloomFilter {
             val n = expectedInsertions.coerceAtLeast(100)
@@ -113,7 +126,7 @@ class SentinelBloomFilter private constructor(
                     val hashCount = input.readInt()
                     val itemCount = input.readInt()
                     val byteLen = input.readInt()
-                    if (byteLen <= 0 || byteLen > 32 * 1024 * 1024) return null
+                    if (bitCount <= 0 || hashCount <= 0 || byteLen <= 0 || byteLen > 32 * 1024 * 1024) return null
                     val bits = ByteArray(byteLen)
                     input.readFully(bits)
                     SentinelBloomFilter(bitCount, hashCount, bits, itemCount)

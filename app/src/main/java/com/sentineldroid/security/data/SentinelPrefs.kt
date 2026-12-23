@@ -48,11 +48,11 @@ class SentinelPrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_IOC_RULES_URL, value.trim()).apply()
 
     var iocRuleCount: Int
-        get() = prefs.getInt(KEY_IOC_RULE_COUNT, 22)
+        get() = prefs.getInt(KEY_IOC_RULE_COUNT, 30)
         set(value) = prefs.edit().putInt(KEY_IOC_RULE_COUNT, value).apply()
 
     var iocRulesUpdated: String
-        get() = prefs.getString(KEY_IOC_RULES_UPDATED, "Mặc định (22 luật)") ?: "Mặc định (22 luật)"
+        get() = prefs.getString(KEY_IOC_RULES_UPDATED, "Mặc định (30 luật)") ?: "Mặc định (30 luật)"
         set(value) = prefs.edit().putString(KEY_IOC_RULES_UPDATED, value).apply()
 
     var feedLastUpdated: String

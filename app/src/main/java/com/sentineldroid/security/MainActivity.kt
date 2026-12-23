@@ -72,8 +72,8 @@ class MainActivity : ComponentActivity() {
     private var agentSteps by mutableStateOf<List<AgentStep>>(emptyList())
     private var isAgentRunning by mutableStateOf(false)
 
-    private var iocRuleCount by mutableIntStateOf(22)
-    private var iocRulesUpdated by mutableStateOf("Mặc định (22 luật)")
+    private var iocRuleCount by mutableIntStateOf(30)
+    private var iocRulesUpdated by mutableStateOf("Mặc định (30 luật)")
     private var isUpdatingIoc by mutableStateOf(false)
     private var iocStatusMsg by mutableStateOf<String?>(null)
     private var dbStats by mutableStateOf(SignatureDbStats(0, 0L, 0L, 0L))

@@ -60,7 +60,8 @@ object DoHResolver {
                 useCaches = false
                 setRequestProperty("Content-Type", DNS_MESSAGE_MIME)
                 setRequestProperty("Accept", DNS_MESSAGE_MIME)
-                setRequestProperty("User-Agent", "SentinelDroid-Android/4.0")
+                setRequestProperty("Connection", "keep-alive")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/10.0")
                 setFixedLengthStreamingMode(wireQuery.size)
             }
 

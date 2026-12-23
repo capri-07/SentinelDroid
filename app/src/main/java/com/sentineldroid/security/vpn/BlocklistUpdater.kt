@@ -22,7 +22,7 @@ data class FeedUpdateResult(
 
 object BlocklistUpdater {
     private const val FILE_NAME = "threat_domains.txt"
-    private const val MAX_DOMAINS = 200_000
+    private const val MAX_DOMAINS = 250_000
 
     val AVAILABLE_FEEDS = listOf(
         ThreatFeed(
@@ -82,7 +82,7 @@ object BlocklistUpdater {
                     requestMethod = "GET"
                     connectTimeout = 10_000
                     readTimeout = 20_000
-                    setRequestProperty("User-Agent", "SentinelDroid-Android/3.0")
+                    setRequestProperty("User-Agent", "SentinelDroid-Android/10.1")
                 }
                 if (conn.responseCode !in 200..299) {
                     errors.add("${feed.name}: HTTP ${conn.responseCode}")
@@ -111,8 +111,8 @@ object BlocklistUpdater {
             )
         }
 
+        val tmp = File(context.filesDir, "$FILE_NAME.tmp")
         return try {
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
             val target = getLocalFile(context)
             tmp.bufferedWriter().use { writer ->
                 for (d in collected) {
@@ -120,8 +120,18 @@ object BlocklistUpdater {
                     writer.newLine()
                 }
             }
-            if (target.exists()) target.delete()
-            tmp.renameTo(target)
+            if (target.exists() && !target.delete()) {
+                tmp.delete()
+                return FeedUpdateResult(
+                    success = false,
+                    domainCount = ThreatBlocklist.externalDomainCount(),
+                    message = "Không thể ghi đè file threat feed cũ."
+                )
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
             ThreatBlocklist.replaceExternalDomains(collected)
 
             val note = if (errors.isEmpty()) {
@@ -131,6 +141,7 @@ object BlocklistUpdater {
             }
             FeedUpdateResult(success = true, domainCount = collected.size, message = note)
         } catch (e: Exception) {
+            tmp.delete()
             FeedUpdateResult(
                 success = false,
                 domainCount = ThreatBlocklist.externalDomainCount(),
@@ -142,7 +153,6 @@ object BlocklistUpdater {
     private fun extractDomainFromLine(raw: String): String? {
         var line = raw.substringBefore('#').trim().lowercase()
         if (line.isEmpty()) return null
-        // Strip hosts-file IP prefix (0.0.0.0 or 127.0.0.1)
         if (line.startsWith("0.0.0.0 ") || line.startsWith("127.0.0.1 ") ||
             line.startsWith("0.0.0.0\t") || line.startsWith("127.0.0.1\t")
         ) {

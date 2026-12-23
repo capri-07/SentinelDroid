@@ -5,12 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.sentineldroid.security.MainActivity
 import com.sentineldroid.security.R
 import com.sentineldroid.security.data.SentinelPrefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -26,13 +29,27 @@ import java.net.InetAddress
 
 class SentinelVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val upstreamLimiter = Semaphore(MAX_CONCURRENT_LOOKUPS)
     private var vpnInterface: ParcelFileDescriptor? = null
     private var loopJob: Job? = null
     private lateinit var prefs: SentinelPrefs
+    private lateinit var rawPrefs: SharedPreferences
+
+    @Volatile
+    private var cachedCustomBlocked: Set<String> = emptySet()
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "custom_blocked_domains") {
+            cachedCustomBlocked = prefs.getCustomBlockedDomains()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         prefs = SentinelPrefs(this)
+        rawPrefs = getSharedPreferences("sentinel_prefs", MODE_PRIVATE)
+        cachedCustomBlocked = prefs.getCustomBlockedDomains()
+        rawPrefs.registerOnSharedPreferenceChangeListener(prefListener)
         createNotificationChannel()
         // Ensure cached live threat feeds are loaded even if service starts standalone
         scope.launch {
@@ -100,8 +117,7 @@ class SentinelVpnService : VpnService() {
                     if (length <= 0) continue
 
                     val parsed = PacketUtils.parseIpv4UdpDns(buffer, length) ?: continue
-                    val customBlocked = prefs.getCustomBlockedDomains()
-                    val match = ThreatBlocklist.check(parsed.domain, customBlocked)
+                    val match = ThreatBlocklist.check(parsed.domain, cachedCustomBlocked)
 
                     if (match.blocked) {
                         FirewallState.recordQuery(
@@ -116,7 +132,10 @@ class SentinelVpnService : VpnService() {
                             output.flush()
                         }
                     } else {
-                        val cacheKey = DnsCache.buildKey(parsed.domain, parsed.dnsPayload)
+                        val currentUpstream = prefs.upstreamDns
+                        val useDoh = prefs.dohEnabled
+                        val upstreamId = if (useDoh) "doh:$currentUpstream" else "udp:$currentUpstream"
+                        val cacheKey = DnsCache.buildKey(parsed.domain, parsed.dnsPayload, upstreamId)
                         val cachedResponse = DnsCache.get(cacheKey, parsed.dnsPayload)
                         if (cachedResponse != null) {
                             FirewallState.recordQuery(
@@ -132,48 +151,66 @@ class SentinelVpnService : VpnService() {
                             continue
                         }
 
-                        val currentUpstream = prefs.upstreamDns
-                        val useDoh = prefs.dohEnabled
-                        val dohEndpoint = SentinelPrefs.dohEndpointFor(currentUpstream)
-                        launch(Dispatchers.IO) {
-                            var response: ByteArray? = null
-                            var protocolLabel = "UDP"
-
-                            if (useDoh) {
-                                response = DoHResolver.resolve(parsed.dnsPayload, dohEndpoint)
-                                if (response != null) {
-                                    protocolLabel = "DoH"
-                                } else {
-                                    response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
-                                    protocolLabel = "UDP fallback"
-                                }
-                            } else {
-                                response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
-                            }
-
-                            if (response != null) {
-                                DnsCache.put(cacheKey, response)
-                            }
-
+                        // Bound in-flight upstream lookups so DNS bursts cannot exhaust threads/battery
+                        if (!upstreamLimiter.tryAcquire()) {
                             FirewallState.recordQuery(
                                 domain = parsed.domain,
                                 blocked = false,
-                                reason = "${match.reason} [$protocolLabel]"
+                                reason = "${match.reason} [THROTTLED]"
                             )
+                            continue
+                        }
 
-                            if (response != null) {
-                                val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, response)
-                                try {
-                                    synchronized(writeLock) {
-                                        output.write(replyPacket)
-                                        output.flush()
+                        val dohEndpoint = SentinelPrefs.dohEndpointFor(currentUpstream)
+                        launch(Dispatchers.IO) {
+                            try {
+                                var response: ByteArray?
+                                var protocolLabel = "UDP"
+
+                                if (useDoh) {
+                                    response = DoHResolver.resolve(parsed.dnsPayload, dohEndpoint)
+                                    if (response != null) {
+                                        protocolLabel = "DoH"
+                                    } else {
+                                        response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
+                                        protocolLabel = if (DoHResolver.isCircuitOpen()) {
+                                            "UDP (breaker)"
+                                        } else {
+                                            "UDP fallback"
+                                        }
                                     }
-                                } catch (_: Exception) {
+                                } else {
+                                    response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
                                 }
+
+                                if (response != null) {
+                                    DnsCache.put(cacheKey, response)
+                                }
+
+                                FirewallState.recordQuery(
+                                    domain = parsed.domain,
+                                    blocked = false,
+                                    reason = "${match.reason} [$protocolLabel]"
+                                )
+
+                                if (response != null) {
+                                    val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, response)
+                                    try {
+                                        synchronized(writeLock) {
+                                            output.write(replyPacket)
+                                            output.flush()
+                                        }
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            } finally {
+                                upstreamLimiter.release()
                             }
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Normal shutdown when TUN fd closes
             } finally {
@@ -216,6 +253,10 @@ class SentinelVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        try {
+            rawPrefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        } catch (_: Exception) {
+        }
         stopVpn()
         scope.cancel()
         super.onDestroy()
@@ -270,6 +311,7 @@ class SentinelVpnService : VpnService() {
         const val ACTION_STOP = "com.sentineldroid.security.VPN_STOP"
         private const val CHANNEL_ID = "sentinel_vpn_channel"
         private const val NOTIFICATION_ID = 1001
+        private const val MAX_CONCURRENT_LOOKUPS = 24
         private const val VPN_ADDRESS = "10.215.173.1"
         private const val VPN_DNS_SERVER = "10.215.173.2"
     }

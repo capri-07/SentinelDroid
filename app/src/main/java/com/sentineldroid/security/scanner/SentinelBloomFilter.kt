@@ -90,7 +90,6 @@ class SentinelBloomFilter private constructor(
             h1 = (h1 shl 8) or (digest[i].toLong() and 0xFFL)
             h2 = (h2 shl 8) or (digest[i + 8].toLong() and 0xFFL)
         }
-        // Keep h2 odd and positive for full cycle distribution
         val cleanH1 = h1 and Long.MAX_VALUE
         val cleanH2 = (h2 and Long.MAX_VALUE) or 1L
         return cleanH1 to cleanH2
@@ -99,6 +98,9 @@ class SentinelBloomFilter private constructor(
     companion object {
         private val MAGIC = byteArrayOf('S'.code.toByte(), 'N'.code.toByte(), 'T'.code.toByte(), 'L'.code.toByte())
         private const val FORMAT_VERSION = 1
+        private const val MAX_BIT_COUNT = 64 * 1024 * 1024
+        private const val MAX_BYTE_LEN = 32 * 1024 * 1024
+        private const val MAX_HASH_COUNT = 32
 
         private val sha256ThreadLocal = ThreadLocal.withInitial {
             MessageDigest.getInstance("SHA-256")
@@ -107,7 +109,7 @@ class SentinelBloomFilter private constructor(
         fun create(expectedInsertions: Int, falsePositiveRate: Double = 0.001): SentinelBloomFilter {
             val n = expectedInsertions.coerceAtLeast(100)
             val p = falsePositiveRate.coerceIn(0.00001, 0.1)
-            val m = ceil((-n * ln(p)) / (ln(2.0) * ln(2.0))).toInt().coerceIn(1024, 64 * 1024 * 1024)
+            val m = ceil((-n * ln(p)) / (ln(2.0) * ln(2.0))).toInt().coerceIn(1024, MAX_BIT_COUNT)
             val k = ceil((m.toDouble() / n) * ln(2.0)).toInt().coerceIn(2, 16)
             val byteLen = (m + 7) / 8
             return SentinelBloomFilter(bitCount = byteLen * 8, hashCount = k, bits = ByteArray(byteLen))
@@ -126,7 +128,14 @@ class SentinelBloomFilter private constructor(
                     val hashCount = input.readInt()
                     val itemCount = input.readInt()
                     val byteLen = input.readInt()
-                    if (bitCount <= 0 || hashCount <= 0 || byteLen <= 0 || byteLen > 32 * 1024 * 1024) return null
+
+                    // Strict header invariant checks prevent OOB/OOM on corrupted or crafted SNTL files
+                    if (bitCount <= 0 || bitCount > MAX_BIT_COUNT) return null
+                    if (hashCount !in 1..MAX_HASH_COUNT) return null
+                    if (itemCount < 0) return null
+                    val expectedByteLen = (bitCount.toLong() + 7L) / 8L
+                    if (byteLen <= 0 || byteLen > MAX_BYTE_LEN || byteLen.toLong() != expectedByteLen) return null
+
                     val bits = ByteArray(byteLen)
                     input.readFully(bits)
                     SentinelBloomFilter(bitCount, hashCount, bits, itemCount)

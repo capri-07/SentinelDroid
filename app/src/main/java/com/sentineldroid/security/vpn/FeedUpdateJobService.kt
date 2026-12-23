@@ -16,11 +16,14 @@ import com.sentineldroid.security.R
 import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.scanner.RemoteIocUpdater
 import com.sentineldroid.security.scanner.SignatureDbManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,26 +41,36 @@ class FeedUpdateJobService : JobService() {
 
         runningJob?.cancel()
         runningJob = scope.launch {
-            val previousCount = prefs.feedDomainCount
-            val result = BlocklistUpdater.downloadAndInstall(applicationContext)
-            val iocResult = RemoteIocUpdater.downloadAndInstall(applicationContext, prefs.iocRulesUrl)
-            SignatureDbManager.downloadBloomDb(applicationContext)
-            val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
-            if (iocResult.success) {
-                prefs.iocRuleCount = iocResult.ruleCount
-                prefs.iocRulesUpdated = "$stamp (v${iocResult.version})"
-            }
-            if (result.success) {
-                val delta = result.domainCount - previousCount
-                prefs.feedDomainCount = result.domainCount
-                prefs.feedLastUpdated = stamp
-                prefs.lastFeedDelta = delta
-                postUpdateNotification(result.domainCount, delta)
-                jobFinished(params, false)
-            } else if (iocResult.success) {
-                jobFinished(params, false)
-            } else {
-                // Ask JobScheduler to retry with backoff if network failed
+            try {
+                val previousCount = prefs.feedDomainCount
+                val (result, iocResult, bloomResult) = coroutineScope {
+                    val domainsJob = async { BlocklistUpdater.downloadAndInstall(applicationContext) }
+                    val iocJob = async { RemoteIocUpdater.downloadAndInstall(applicationContext, prefs.iocRulesUrl) }
+                    val bloomJob = async { SignatureDbManager.downloadBloomDb(applicationContext) }
+                    Triple(domainsJob.await(), iocJob.await(), bloomJob.await())
+                }
+
+                val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+                if (iocResult.success) {
+                    prefs.iocRuleCount = iocResult.ruleCount
+                    prefs.iocRulesUpdated = "$stamp (v${iocResult.version})"
+                }
+                if (result.success) {
+                    val delta = result.domainCount - previousCount
+                    prefs.feedDomainCount = result.domainCount
+                    prefs.feedLastUpdated = stamp
+                    prefs.lastFeedDelta = delta
+                    postUpdateNotification(result.domainCount, delta, bloomResult.first)
+                    jobFinished(params, false)
+                } else if (iocResult.success || bloomResult.first) {
+                    jobFinished(params, false)
+                } else {
+                    // Ask JobScheduler to retry with backoff if all network updates failed
+                    jobFinished(params, true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 jobFinished(params, true)
             }
         }
@@ -75,7 +88,7 @@ class FeedUpdateJobService : JobService() {
         super.onDestroy()
     }
 
-    private fun postUpdateNotification(totalDomains: Int, delta: Int) {
+    private fun postUpdateNotification(totalDomains: Int, delta: Int, bloomUpdated: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 this,
@@ -101,6 +114,7 @@ class FeedUpdateJobService : JobService() {
             delta < 0 -> "${delta} domain hết hạn"
             else -> "Không có thay đổi mới"
         }
+        val bloomSuffix = if (bloomUpdated) " • Bloom DB OK" else ""
 
         val openIntent = PendingIntent.getActivity(
             this,
@@ -118,7 +132,7 @@ class FeedUpdateJobService : JobService() {
 
         val notification = builder
             .setContentTitle("Threat Feed đã cập nhật")
-            .setContentText("$deltaText • Tổng $totalDomains domain đang chặn")
+            .setContentText("$deltaText • Tổng $totalDomains domain$bloomSuffix")
             .setSmallIcon(R.drawable.ic_sentinel_shield)
             .setContentIntent(openIntent)
             .setAutoCancel(true)

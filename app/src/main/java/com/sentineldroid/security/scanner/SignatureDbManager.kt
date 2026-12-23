@@ -2,6 +2,7 @@ package com.sentineldroid.security.scanner
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -24,6 +25,7 @@ object SignatureDbManager {
     private const val DEFAULT_EXPECTED_HASHES = 250_000
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 20_000
+    private const val MAX_BLOOM_DOWNLOAD_BYTES = 32L * 1024L * 1024L
 
     // Standard harmless EICAR test file hashes (industry-standard AV self-test)
     private val builtInTestHashes = mapOf(
@@ -43,17 +45,12 @@ object SignatureDbManager {
             activeFilter = loaded
             return loaded.itemCount
         }
-        // Initialize a minimal local filter seeded with EICAR test hashes
         val seed = SentinelBloomFilter.create(expectedInsertions = 1024, falsePositiveRate = 0.0001)
         for (h in builtInTestHashes.keys) seed.add(h)
         activeFilter = seed
         return seed.itemCount
     }
 
-    /**
-     * Checks MD5, SHA-1, and SHA-256 against built-in exact test signatures first,
-     * then against the local Bloom filter database.
-     */
     fun lookup(md5: String, sha1: String, sha256: String): String? {
         val s256 = sha256.lowercase()
         val s1 = sha1.lowercase()
@@ -70,10 +67,6 @@ object SignatureDbManager {
         return null
     }
 
-    /**
-     * Imports a plain-text hash feed URL (one MD5/SHA-1/SHA-256 hash per line, optional # comments)
-     * into the local Bloom filter with HTTP 304 caching.
-     */
     fun importFromUrl(context: Context, feedUrl: String, lastModifiedHeader: String? = null): Pair<Boolean, String> {
         val urlStr = feedUrl.trim()
         if (!urlStr.startsWith("https://")) {
@@ -85,7 +78,7 @@ object SignatureDbManager {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", "SentinelDroid-Android/9.0")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/10.1")
                 if (!lastModifiedHeader.isNullOrBlank()) {
                     setRequestProperty("If-Modified-Since", lastModifiedHeader)
                 }
@@ -130,8 +123,8 @@ object SignatureDbManager {
         "https://github.com/capri-07/SentinelDroid/releases/download/threat-db-latest/sentinel_hashes.sntl"
 
     /**
-     * Downloads a precompiled SNTL binary Bloom filter from GitHub Releases (supports >100MB CDN files).
-     * Validates magic header & version atomically before swapping into active memory.
+     * Downloads a precompiled SNTL binary Bloom filter from GitHub Releases.
+     * Enforces a 32 MB download cap and validates magic header & invariants atomically before swapping.
      */
     fun downloadBloomDb(context: Context, urlStr: String = DEFAULT_BLOOM_DB_URL): Pair<Boolean, String> {
         val cleanUrl = urlStr.trim()
@@ -139,34 +132,57 @@ object SignatureDbManager {
             return false to "URL Bloom DB phải bắt đầu bằng https://"
         }
         var conn: HttpURLConnection? = null
+        val tmp = File(context.filesDir, "$BLOOM_FILE.download")
         return try {
             conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = true
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "SentinelDroid-Android/9.1")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/10.1")
             }
             if (conn.responseCode !in 200..299) {
                 return false to "Chưa có bản DB trên Releases (HTTP ${conn.responseCode}). Chạy Action Update Threat DB trước."
             }
-            val tmp = File(context.filesDir, "$BLOOM_FILE.download")
+
+            val contentLen = conn.contentLengthLong
+            if (contentLen > MAX_BLOOM_DOWNLOAD_BYTES) {
+                return false to "File Bloom DB vượt quá giới hạn an toàn 32 MB."
+            }
+
             conn.inputStream.use { input ->
                 tmp.outputStream().buffered().use { output ->
-                    input.copyTo(output)
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        total += read
+                        if (total > MAX_BLOOM_DOWNLOAD_BYTES) {
+                            throw IOException("File tải về vượt quá giới hạn 32 MB")
+                        }
+                        output.write(buf, 0, read)
+                    }
                 }
             }
+
             val loaded = SentinelBloomFilter.loadFrom(tmp)
             if (loaded == null) {
                 tmp.delete()
                 return false to "File tải về không đúng định dạng SNTL v1."
             }
             val target = getBloomFile(context)
-            if (target.exists()) target.delete()
-            tmp.renameTo(target)
+            if (target.exists() && !target.delete()) {
+                tmp.delete()
+                return false to "Không thể thay thế file Bloom DB cũ."
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
             activeFilter = loaded
             true to "Đã nạp Bloom DB: ${loaded.itemCount} hash (${target.length() / 1024} KB)."
         } catch (e: Exception) {
+            tmp.delete()
             false to "Lỗi tải Bloom DB: ${e.message ?: "lỗi mạng"}"
         } finally {
             conn?.disconnect()

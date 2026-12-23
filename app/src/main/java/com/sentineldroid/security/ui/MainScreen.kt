@@ -594,10 +594,9 @@ private fun OverviewHeroScreen(
         item {
             HorizontalDivider(color = SentinelColors.DividerHairline)
             Spacer(Modifier.height(SentinelSpacing.lg))
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text("Lưu lượng DNS gần đây", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
                 Text(

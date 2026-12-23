@@ -482,19 +482,11 @@ private fun OverviewHeroScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PulseStatusDot(
-                        active = firewallState.isRunning,
-                        color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "SENTINELDROID V10.6",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SentinelColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+                PulseStatusDot(
+                    active = firewallState.isRunning,
+                    color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                    modifier = Modifier.size(16.dp)
+                )
                 Row {
                     IconButton(onClick = onExportReport, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Share, contentDescription = "Xuất báo cáo JSON", tint = SentinelColors.TextSecondary)

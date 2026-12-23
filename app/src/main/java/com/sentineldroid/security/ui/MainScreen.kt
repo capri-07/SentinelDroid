@@ -1066,7 +1066,8 @@ private fun FirewallDashboardScreen(
                 Text(
                     text = "DoH OK: ${dohStats.successCount}  |  UDP fallback: ${dohStats.fallbackCount}" +
                         (if (dohStats.lastLatencyMs > 0L) "  |  ${dohStats.lastLatencyMs} ms" else "") +
-                        (if (breakerOpen) "  |  BREAKER MỞ" else ""),
+                        (if (breakerOpen) "  |  BREAKER MỞ" else "") +
+                        (if (dohStats.lastError.isNotEmpty() && (breakerOpen || dohStats.successCount == 0)) "  |  ${dohStats.lastError}" else ""),
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = FontFamily.Monospace,
                     color = if (breakerOpen) SentinelColors.SignalAmber else SentinelColors.TextSecondary

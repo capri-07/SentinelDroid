@@ -11,8 +11,8 @@ android {
         applicationId = "com.sentineldroid.security"
         minSdk = 29
         targetSdk = 34
-        versionCode = 108
-        versionName = "10.8"
+        versionCode = 109
+        versionName = "10.9"
 
         vectorDrawables {
             useSupportLibrary = true

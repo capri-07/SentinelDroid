@@ -49,6 +49,9 @@ class SentinelVpnService : VpnService() {
             cachedAdBlockEnabled = prefs.adBlockEnabled
             DnsCache.clear()
         }
+        if (key == "upstream_dns" || key == "doh_enabled") {
+            DoHResolver.resetBreaker()
+        }
     }
 
     override fun onCreate() {

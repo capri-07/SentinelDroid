@@ -15,6 +15,18 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_DOH_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_DOH_ENABLED, value).apply()
 
+    var adBlockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADBLOCK_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_ENABLED, value).apply()
+
+    var adBlockDomainCount: Int
+        get() = prefs.getInt(KEY_ADBLOCK_COUNT, 0)
+        set(value) = prefs.edit().putInt(KEY_ADBLOCK_COUNT, value).apply()
+
+    var adBlockLastUpdated: String
+        get() = prefs.getString(KEY_ADBLOCK_UPDATED, "Chưa cập nhật") ?: "Chưa cập nhật"
+        set(value) = prefs.edit().putString(KEY_ADBLOCK_UPDATED, value).apply()
+
     var autoUpdateFeeds: Boolean
         get() = prefs.getBoolean(KEY_AUTO_UPDATE_FEEDS, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_UPDATE_FEEDS, value).apply()
@@ -103,6 +115,9 @@ class SentinelPrefs(context: Context) {
     companion object {
         private const val KEY_UPSTREAM_DNS = "upstream_dns"
         private const val KEY_DOH_ENABLED = "doh_enabled"
+        const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
+        private const val KEY_ADBLOCK_COUNT = "adblock_domain_count"
+        private const val KEY_ADBLOCK_UPDATED = "adblock_last_updated"
         private const val KEY_AUTO_UPDATE_FEEDS = "auto_update_feeds"
         private const val KEY_AUTO_UPDATE_WIFI_ONLY = "auto_update_wifi_only"
         private const val KEY_LAST_FEED_DELTA = "last_feed_delta"
@@ -116,7 +131,7 @@ class SentinelPrefs(context: Context) {
         private const val KEY_IOC_RULE_COUNT = "ioc_rule_count"
         private const val KEY_IOC_RULES_UPDATED = "ioc_rules_updated"
         const val DEFAULT_IOC_RULES_URL = "https://raw.githubusercontent.com/capri-07/SentinelDroid/main/ioc_rules.json"
-        private const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
+        const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
         private const val KEY_FEED_UPDATED = "feed_last_updated"
         private const val KEY_FEED_COUNT = "feed_domain_count"
         private const val KEY_AUTO_CHECK_APP_UPDATE = "auto_check_app_update"

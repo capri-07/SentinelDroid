@@ -43,26 +43,36 @@ class FeedUpdateJobService : JobService() {
         runningJob = scope.launch {
             try {
                 val previousCount = prefs.feedDomainCount
-                val (result, iocResult, bloomResult) = coroutineScope {
+                val (blocklistPair, scannerPair) = coroutineScope {
                     val domainsJob = async { BlocklistUpdater.downloadAndInstall(applicationContext) }
+                    val adJob = async { BlocklistUpdater.downloadAndInstallAdBlock(applicationContext) }
                     val iocJob = async { RemoteIocUpdater.downloadAndInstall(applicationContext, prefs.iocRulesUrl) }
                     val bloomJob = async { SignatureDbManager.downloadBloomDb(applicationContext) }
-                    Triple(domainsJob.await(), iocJob.await(), bloomJob.await())
+                    Pair(
+                        Pair(domainsJob.await(), adJob.await()),
+                        Pair(iocJob.await(), bloomJob.await())
+                    )
                 }
+                val (threatRes, adRes) = blocklistPair
+                val (iocRes, bloomRes) = scannerPair
 
                 val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
-                if (iocResult.success) {
-                    prefs.iocRuleCount = iocResult.ruleCount
-                    prefs.iocRulesUpdated = "$stamp (v${iocResult.version})"
+                if (iocRes.success) {
+                    prefs.iocRuleCount = iocRes.ruleCount
+                    prefs.iocRulesUpdated = "$stamp (v${iocRes.version})"
                 }
-                if (result.success) {
-                    val delta = result.domainCount - previousCount
-                    prefs.feedDomainCount = result.domainCount
+                if (adRes.success) {
+                    prefs.adBlockDomainCount = adRes.domainCount
+                    prefs.adBlockLastUpdated = stamp
+                }
+                if (threatRes.success) {
+                    val delta = threatRes.domainCount - previousCount
+                    prefs.feedDomainCount = threatRes.domainCount
                     prefs.feedLastUpdated = stamp
                     prefs.lastFeedDelta = delta
-                    postUpdateNotification(result.domainCount, delta, bloomResult.first)
+                    postUpdateNotification(threatRes.domainCount, delta, bloomRes.first)
                     jobFinished(params, false)
-                } else if (iocResult.success || bloomResult.first) {
+                } else if (adRes.success || iocRes.success || bloomRes.first) {
                     jobFinished(params, false)
                 } else {
                     // Ask JobScheduler to retry with backoff if all network updates failed

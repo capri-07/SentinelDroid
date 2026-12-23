@@ -13,13 +13,15 @@ data class DnsLogEntry(
     val timestamp: String,
     val domain: String,
     val blocked: Boolean,
-    val reason: String
+    val reason: String,
+    val category: BlockCategory = if (blocked) BlockCategory.THREAT else BlockCategory.NONE
 )
 
 data class FirewallUiState(
     val isRunning: Boolean = false,
     val totalQueries: Long = 0,
     val blockedQueries: Long = 0,
+    val blockedAds: Long = 0,
     val upstreamDns: String = "9.9.9.9",
     val logs: List<DnsLogEntry> = emptyList()
 )
@@ -36,25 +38,34 @@ object FirewallState {
         _state.update { it.copy(isRunning = running, upstreamDns = upstreamDns) }
     }
 
-    fun recordQuery(domain: String, blocked: Boolean, reason: String) {
+    fun recordQuery(
+        domain: String,
+        blocked: Boolean,
+        reason: String,
+        category: BlockCategory = if (blocked) BlockCategory.THREAT else BlockCategory.NONE
+    ) {
         val entry = DnsLogEntry(
             id = nextId++,
             timestamp = timeFmt.format(Date()),
             domain = domain,
             blocked = blocked,
-            reason = reason
+            reason = reason,
+            category = category
         )
         _state.update { cur ->
             val updatedLogs = (listOf(entry) + cur.logs).take(MAX_LOGS)
             cur.copy(
                 totalQueries = cur.totalQueries + 1,
                 blockedQueries = cur.blockedQueries + if (blocked) 1 else 0,
+                blockedAds = cur.blockedAds + if (blocked && category == BlockCategory.AD) 1 else 0,
                 logs = updatedLogs
             )
         }
     }
 
     fun clearLogs() {
-        _state.update { it.copy(logs = emptyList(), totalQueries = 0, blockedQueries = 0) }
+        _state.update {
+            it.copy(logs = emptyList(), totalQueries = 0, blockedQueries = 0, blockedAds = 0)
+        }
     }
 }

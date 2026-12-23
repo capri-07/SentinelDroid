@@ -38,11 +38,14 @@ import com.sentineldroid.security.scanner.SignatureDbStats
 import com.sentineldroid.security.ui.MainScreen
 import com.sentineldroid.security.ui.theme.SentinelTheme
 import com.sentineldroid.security.vpn.BlocklistUpdater
+import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DoHResolver
 import com.sentineldroid.security.vpn.FeedUpdateScheduler
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.SentinelVpnService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -66,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var feedStatusMsg by mutableStateOf<String?>(null)
 
     private var dohEnabled by mutableStateOf(true)
+    private var adBlockEnabled by mutableStateOf(true)
+    private var adBlockDomainCount by mutableIntStateOf(0)
     private var autoUpdateFeeds by mutableStateOf(true)
     private var autoUpdateWifiOnly by mutableStateOf(false)
     private var isAutoUpdateScheduled by mutableStateOf(false)
@@ -121,6 +126,8 @@ class MainActivity : ComponentActivity() {
         feedLastUpdated = prefs.feedLastUpdated
         lastFeedDelta = prefs.lastFeedDelta
         dohEnabled = prefs.dohEnabled
+        adBlockEnabled = prefs.adBlockEnabled
+        adBlockDomainCount = prefs.adBlockDomainCount
         autoUpdateFeeds = prefs.autoUpdateFeeds
         autoUpdateWifiOnly = prefs.autoUpdateWifiOnly
         iocRuleCount = prefs.iocRuleCount
@@ -156,6 +163,13 @@ class MainActivity : ComponentActivity() {
                 feedDomainCount = loaded
                 prefs.feedDomainCount = loaded
             }
+            val adLoaded = withContext(Dispatchers.IO) {
+                BlocklistUpdater.loadCachedAdDomains(this@MainActivity)
+            }
+            if (adLoaded > 0) {
+                adBlockDomainCount = adLoaded
+                prefs.adBlockDomainCount = adLoaded
+            }
             dbStats = withContext(Dispatchers.IO) { SignatureDbManager.getStorageStats(this@MainActivity) }
         }
 
@@ -180,6 +194,8 @@ class MainActivity : ComponentActivity() {
                     isUpdatingFeeds = isUpdatingFeeds,
                     feedStatusMsg = feedStatusMsg,
                     dohEnabled = dohEnabled,
+                    adBlockEnabled = adBlockEnabled,
+                    adBlockDomainCount = adBlockDomainCount,
                     autoUpdateFeeds = autoUpdateFeeds,
                     autoUpdateWifiOnly = autoUpdateWifiOnly,
                     isAutoUpdateScheduled = isAutoUpdateScheduled,
@@ -188,6 +204,11 @@ class MainActivity : ComponentActivity() {
                     onToggleDoh = { enabled ->
                         dohEnabled = enabled
                         prefs.dohEnabled = enabled
+                    },
+                    onToggleAdBlock = { enabled ->
+                        adBlockEnabled = enabled
+                        prefs.adBlockEnabled = enabled
+                        DnsCache.clear()
                     },
                     onToggleAutoUpdate = { enabled ->
                         autoUpdateFeeds = enabled
@@ -268,16 +289,24 @@ class MainActivity : ComponentActivity() {
     private fun updateThreatFeeds() {
         if (isUpdatingFeeds) return
         isUpdatingFeeds = true
-        feedStatusMsg = "Đang tải URLhaus, Phishing Army, StevenBlack..."
+        feedStatusMsg = "Đang tải Threat Feed + AdBlock (OISD Small, AdGuard DNS)..."
         lifecycleScope.launch {
             val previousCount = prefs.feedDomainCount
-            val result = withContext(Dispatchers.IO) {
-                BlocklistUpdater.downloadAndInstall(this@MainActivity)
+            val (result, adResult) = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val tJob = async { BlocklistUpdater.downloadAndInstall(this@MainActivity) }
+                    val aJob = async { BlocklistUpdater.downloadAndInstallAdBlock(this@MainActivity) }
+                    Pair(tJob.await(), aJob.await())
+                }
             }
+            val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
             feedDomainCount = result.domainCount
-            feedStatusMsg = result.message
+            if (adResult.success) {
+                adBlockDomainCount = adResult.domainCount
+                prefs.adBlockDomainCount = adResult.domainCount
+                prefs.adBlockLastUpdated = stamp
+            }
             if (result.success) {
-                val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
                 val delta = result.domainCount - previousCount
                 feedLastUpdated = stamp
                 lastFeedDelta = delta
@@ -285,6 +314,13 @@ class MainActivity : ComponentActivity() {
                 prefs.feedDomainCount = result.domainCount
                 prefs.lastFeedDelta = delta
                 dbStats = withContext(Dispatchers.IO) { SignatureDbManager.getStorageStats(this@MainActivity) }
+            }
+            feedStatusMsg = when {
+                result.success && adResult.success ->
+                    "Đã nạp ${result.domainCount} domain mã độc + ${adResult.domainCount} domain quảng cáo."
+                result.success -> "${result.message} • AdBlock: ${adResult.message}"
+                adResult.success -> "AdBlock OK (${adResult.domainCount} domain) • Threat: ${result.message}"
+                else -> "${result.message} | ${adResult.message}"
             }
             isUpdatingFeeds = false
         }

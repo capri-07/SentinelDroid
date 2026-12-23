@@ -38,9 +38,16 @@ class SentinelVpnService : VpnService() {
     @Volatile
     private var cachedCustomBlocked: Set<String> = emptySet()
 
+    @Volatile
+    private var cachedAdBlockEnabled: Boolean = true
+
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == "custom_blocked_domains") {
+        if (key == null || key == SentinelPrefs.KEY_CUSTOM_BLOCKS) {
             cachedCustomBlocked = prefs.getCustomBlockedDomains()
+        }
+        if (key == null || key == SentinelPrefs.KEY_ADBLOCK_ENABLED) {
+            cachedAdBlockEnabled = prefs.adBlockEnabled
+            DnsCache.clear()
         }
     }
 
@@ -49,12 +56,16 @@ class SentinelVpnService : VpnService() {
         prefs = SentinelPrefs(this)
         rawPrefs = getSharedPreferences("sentinel_prefs", MODE_PRIVATE)
         cachedCustomBlocked = prefs.getCustomBlockedDomains()
+        cachedAdBlockEnabled = prefs.adBlockEnabled
         rawPrefs.registerOnSharedPreferenceChangeListener(prefListener)
         createNotificationChannel()
-        // Ensure cached live threat feeds are loaded even if service starts standalone
+        // Ensure cached live threat & adblock feeds are loaded even if service starts standalone
         scope.launch {
             if (ThreatBlocklist.externalDomainCount() == 0) {
                 BlocklistUpdater.loadCachedDomains(applicationContext)
+            }
+            if (ThreatBlocklist.externalAdDomainCount() == 0) {
+                BlocklistUpdater.loadCachedAdDomains(applicationContext)
             }
         }
     }
@@ -67,10 +78,11 @@ class SentinelVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             else -> {
+                val adSuffix = if (prefs.adBlockEnabled) " + AdBlock" else ""
                 val modeText = if (prefs.dohEnabled) {
-                    "Đang bảo vệ DNS (DoH + Cache TTL)"
+                    "Đang bảo vệ DNS (DoH$adSuffix)"
                 } else {
-                    "Đang bảo vệ lưu lượng DNS (UDP + Cache)"
+                    "Đang bảo vệ DNS (UDP$adSuffix)"
                 }
                 startForeground(NOTIFICATION_ID, buildNotification(modeText))
                 startVpn()
@@ -117,13 +129,18 @@ class SentinelVpnService : VpnService() {
                     if (length <= 0) continue
 
                     val parsed = PacketUtils.parseIpv4UdpDns(buffer, length) ?: continue
-                    val match = ThreatBlocklist.check(parsed.domain, cachedCustomBlocked)
+                    val match = ThreatBlocklist.check(
+                        domain = parsed.domain,
+                        customBlocked = cachedCustomBlocked,
+                        adBlockEnabled = cachedAdBlockEnabled
+                    )
 
                     if (match.blocked) {
                         FirewallState.recordQuery(
                             domain = parsed.domain,
                             blocked = true,
-                            reason = match.reason
+                            reason = match.reason,
+                            category = match.category
                         )
                         val nxResp = PacketUtils.buildNxDomainResponse(parsed.dnsPayload)
                         val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, nxResp)

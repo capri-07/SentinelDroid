@@ -147,6 +147,7 @@ import com.sentineldroid.security.ui.theme.liquidGlassSurface
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sentineldroid.security.vpn.BlockCategory
 import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DnsLogEntry
 import com.sentineldroid.security.vpn.DoHResolver
@@ -172,12 +173,15 @@ fun MainScreen(
     isUpdatingFeeds: Boolean,
     feedStatusMsg: String?,
     dohEnabled: Boolean,
+    adBlockEnabled: Boolean,
+    adBlockDomainCount: Int,
     autoUpdateFeeds: Boolean,
     autoUpdateWifiOnly: Boolean,
     isAutoUpdateScheduled: Boolean,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
     onToggleDoh: (Boolean) -> Unit,
+    onToggleAdBlock: (Boolean) -> Unit,
     onToggleAutoUpdate: (Boolean) -> Unit,
     onToggleWifiOnly: (Boolean) -> Unit,
     onRefreshAll: () -> Unit,
@@ -329,6 +333,8 @@ fun MainScreen(
                                 firewallState,
                                 dohStats,
                                 dohEnabled,
+                                adBlockEnabled,
+                                adBlockDomainCount,
                                 autoUpdateFeeds,
                                 autoUpdateWifiOnly,
                                 postureReport,
@@ -352,12 +358,15 @@ fun MainScreen(
                         isUpdatingFeeds = isUpdatingFeeds,
                         feedStatusMsg = feedStatusMsg,
                         dohEnabled = dohEnabled,
+                        adBlockEnabled = adBlockEnabled,
+                        adBlockDomainCount = adBlockDomainCount,
                         autoUpdateFeeds = autoUpdateFeeds,
                         autoUpdateWifiOnly = autoUpdateWifiOnly,
                         isAutoUpdateScheduled = isAutoUpdateScheduled,
                         prefs = prefs,
                         onToggleVpn = onToggleVpn,
                         onToggleDoh = onToggleDoh,
+                        onToggleAdBlock = onToggleAdBlock,
                         onToggleAutoUpdate = onToggleAutoUpdate,
                         onToggleWifiOnly = onToggleWifiOnly,
                         onUpdateFeeds = onUpdateFeeds
@@ -600,7 +609,11 @@ private fun OverviewHeroScreen(
             ) {
                 Text("Lưu lượng DNS gần đây", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
                 Text(
-                    text = "${firewallState.blockedQueries} chặn / ${firewallState.totalQueries} lọc",
+                    text = if (firewallState.blockedAds > 0L) {
+                        "${firewallState.blockedQueries} chặn (${firewallState.blockedAds} QC) / ${firewallState.totalQueries} lọc"
+                    } else {
+                        "${firewallState.blockedQueries} chặn / ${firewallState.totalQueries} lọc"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = SentinelColors.TextSecondary,
                     fontFamily = FontFamily.Monospace
@@ -773,12 +786,15 @@ private fun FirewallDashboardScreen(
     isUpdatingFeeds: Boolean,
     feedStatusMsg: String?,
     dohEnabled: Boolean,
+    adBlockEnabled: Boolean,
+    adBlockDomainCount: Int,
     autoUpdateFeeds: Boolean,
     autoUpdateWifiOnly: Boolean,
     isAutoUpdateScheduled: Boolean,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
     onToggleDoh: (Boolean) -> Unit,
+    onToggleAdBlock: (Boolean) -> Unit,
     onToggleAutoUpdate: (Boolean) -> Unit,
     onToggleWifiOnly: (Boolean) -> Unit,
     onUpdateFeeds: () -> Unit
@@ -791,7 +807,8 @@ private fun FirewallDashboardScreen(
     val filteredLogs = remember(firewallState.logs, logFilter) {
         when (logFilter) {
             1 -> firewallState.logs.filter { it.blocked }
-            2 -> firewallState.logs.filter { !it.blocked }
+            2 -> firewallState.logs.filter { it.blocked && it.category == BlockCategory.AD }
+            3 -> firewallState.logs.filter { !it.blocked }
             else -> firewallState.logs
         }
     }
@@ -1014,6 +1031,43 @@ private fun FirewallDashboardScreen(
                     colors = sentinelSwitchColors()
                 )
             }
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            HorizontalDivider(color = SentinelColors.DividerHairline)
+            Spacer(Modifier.height(SentinelSpacing.sm))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Chặn quảng cáo & Tracker web",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (adBlockEnabled) SentinelColors.SignalAmber else SentinelColors.TextPrimary
+                    )
+                    Text(
+                        text = if (adBlockEnabled) {
+                            val feedLabel = if (adBlockDomainCount > 0) "$adBlockDomainCount domain (OISD Small + AdGuard)" else "Bộ lọc nội bộ (bấm Cập nhật để tải feed)"
+                            "$feedLabel • Chặn DoH canary"
+                        } else {
+                            "Đang tắt — chỉ chặn mã độc / phishing"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SentinelColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(SentinelSpacing.sm))
+                Switch(
+                    checked = adBlockEnabled,
+                    onCheckedChange = onToggleAdBlock,
+                    colors = sentinelSwitchColors()
+                )
+            }
             val cacheStats by DnsCache.stats.collectAsStateWithLifecycle()
             val breakerOpen = remember(dohStats) { DoHResolver.isCircuitOpen() }
             if (dohEnabled || dohStats.successCount > 0 || dohStats.fallbackCount > 0) {
@@ -1142,7 +1196,10 @@ private fun FirewallDashboardScreen(
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa nhật ký DNS", tint = SentinelColors.TextSecondary)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+            ) {
                 FilterChip(
                     selected = logFilter == 0,
                     onClick = { logFilter = 0 },
@@ -1158,6 +1215,12 @@ private fun FirewallDashboardScreen(
                 FilterChip(
                     selected = logFilter == 2,
                     onClick = { logFilter = 2 },
+                    label = { Text("Quảng cáo (${firewallState.blockedAds})", style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+                FilterChip(
+                    selected = logFilter == 3,
+                    onClick = { logFilter = 3 },
                     label = { Text("Cho phép", style = MaterialTheme.typography.labelMedium) },
                     colors = sentinelChipColors()
                 )
@@ -1195,7 +1258,11 @@ private fun FirewallDashboardScreen(
                             text = log.domain,
                             style = MaterialTheme.typography.labelMedium,
                             fontFamily = FontFamily.Monospace,
-                            color = if (log.blocked) SentinelColors.SignalRed else SentinelColors.TextPrimary,
+                            color = when {
+                                log.blocked && log.category == BlockCategory.AD -> SentinelColors.SignalAmber
+                                log.blocked -> SentinelColors.SignalRed
+                                else -> SentinelColors.TextPrimary
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2509,6 +2576,8 @@ private fun buildJsonReport(
     fw: FirewallUiState,
     dohStats: DohStats,
     dohEnabled: Boolean,
+    adBlockEnabled: Boolean,
+    adBlockDomainCount: Int,
     autoUpdateFeeds: Boolean,
     autoUpdateWifiOnly: Boolean,
     posture: PostureReport,
@@ -2517,10 +2586,12 @@ private fun buildJsonReport(
 ): String {
     val root = JSONObject()
     val cacheStats = DnsCache.stats.value
-    root.put("version", "10.6")
+    root.put("version", BuildConfig.VERSION_NAME)
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)
+    root.put("adblock_enabled", adBlockEnabled)
+    root.put("adblock_feed_domains", adBlockDomainCount)
     root.put("doh_ok_count", dohStats.successCount)
     root.put("doh_fallback_count", dohStats.fallbackCount)
     root.put("doh_circuit_open", DoHResolver.isCircuitOpen())
@@ -2533,6 +2604,7 @@ private fun buildJsonReport(
     root.put("threat_feed_domains", feedDomainCount)
     root.put("dns_queries_total", fw.totalQueries)
     root.put("dns_queries_blocked", fw.blockedQueries)
+    root.put("dns_queries_ads_blocked", fw.blockedAds)
     root.put("user_ca_certs", posture.userCaCount)
     val highRisk = JSONArray()
     apps.filter { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }.forEach {

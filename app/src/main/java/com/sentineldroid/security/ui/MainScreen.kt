@@ -89,6 +89,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -132,7 +133,10 @@ import com.sentineldroid.security.ui.theme.glassShimmer
 import com.sentineldroid.security.ui.theme.liquidGlassSurface
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DnsLogEntry
+import com.sentineldroid.security.vpn.DoHResolver
 import com.sentineldroid.security.vpn.DohStats
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.FirewallUiState
@@ -579,7 +583,7 @@ private fun OverviewHeroScreen(
             HorizontalDivider(color = SentinelColors.DividerHairline)
             TelemetryLedgerRow(
                 label = "Upstream DNS",
-                value = if (dohEnabled) "${firewallState.upstreamDns} [DoH]" else "${firewallState.upstreamDns} [UDP]",
+                value = if (dohEnabled) "${firewallState.upstreamDns} " + (if (DoHResolver.isCircuitOpen()) "[Breaker]" else "[DoH]") else "${firewallState.upstreamDns} [UDP]",
                 valueColor = SentinelColors.SignalBlue,
                 onClick = { onNavigateTab(1) }
             )
@@ -964,15 +968,50 @@ private fun FirewallDashboardScreen(
                     colors = sentinelSwitchColors()
                 )
             }
+            val cacheStats by DnsCache.stats.collectAsStateWithLifecycle()
+            val breakerOpen = remember(dohStats) { DoHResolver.isCircuitOpen() }
             if (dohEnabled || dohStats.successCount > 0 || dohStats.fallbackCount > 0) {
                 Spacer(Modifier.height(SentinelSpacing.xs))
                 Text(
                     text = "DoH OK: ${dohStats.successCount}  |  UDP fallback: ${dohStats.fallbackCount}" +
-                        if (dohStats.lastLatencyMs > 0L) "  |  ${dohStats.lastLatencyMs} ms" else "",
+                        (if (dohStats.lastLatencyMs > 0L) "  |  ${dohStats.lastLatencyMs} ms" else "") +
+                        (if (breakerOpen) "  |  BREAKER MỞ" else ""),
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = FontFamily.Monospace,
-                    color = SentinelColors.TextSecondary
+                    color = if (breakerOpen) SentinelColors.SignalAmber else SentinelColors.TextSecondary
                 )
+            }
+            if (cacheStats.hits > 0L || cacheStats.misses > 0L || cacheStats.entries > 0) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Cache TTL: ${cacheStats.hits} hit / ${cacheStats.misses} miss (${cacheStats.hitRatePercent()}%) • ${cacheStats.entries} mục",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.SignalEmerald,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (cacheStats.entries > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            onClick = { DnsCache.clear() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 32.dp)
+                        ) {
+                            Text(
+                                text = "Xóa cache",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SentinelColors.TextSecondary
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(SentinelSpacing.xl))
         }
@@ -1123,21 +1162,31 @@ private fun FirewallDashboardScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
+                    val isCacheLog = !log.blocked && log.reason.contains("[CACHE]")
+                    val isBreakerLog = !log.blocked && log.reason.contains("[UDP (breaker)]")
+                    val isThrottledLog = !log.blocked && log.reason.contains("[THROTTLED]")
                     val isDohLog = !log.blocked && log.reason.contains("[DoH]")
                     val badgeBg = when {
                         log.blocked -> SentinelColors.SignalRed.copy(alpha = 0.16f)
+                        isBreakerLog || isThrottledLog -> SentinelColors.SignalAmber.copy(alpha = 0.16f)
                         isDohLog -> SentinelColors.SignalBlue.copy(alpha = 0.16f)
-                        else -> SentinelColors.SignalEmerald.copy(alpha = 0.14f)
+                        isCacheLog -> SentinelColors.SignalEmerald.copy(alpha = 0.16f)
+                        else -> SentinelColors.SurfaceElevated
                     }
                     val badgeFg = when {
                         log.blocked -> SentinelColors.SignalRed
+                        isBreakerLog || isThrottledLog -> SentinelColors.SignalAmber
                         isDohLog -> SentinelColors.SignalBlue
-                        else -> SentinelColors.SignalEmerald
+                        isCacheLog -> SentinelColors.SignalEmerald
+                        else -> SentinelColors.TextSecondary
                     }
                     val badgeText = when {
                         log.blocked -> "CHẶN"
+                        isCacheLog -> "CACHE"
+                        isBreakerLog -> "BREAKER"
+                        isThrottledLog -> "LIMIT"
                         isDohLog -> "DoH"
-                        else -> "OK"
+                        else -> "UDP"
                     }
                     Box(
                         modifier = Modifier
@@ -2201,12 +2250,18 @@ private fun buildJsonReport(
     feedDomainCount: Int
 ): String {
     val root = JSONObject()
-    root.put("version", "9.2")
+    val cacheStats = DnsCache.stats.value
+    root.put("version", "10.2")
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
     root.put("doh_enabled", dohEnabled)
     root.put("doh_ok_count", dohStats.successCount)
     root.put("doh_fallback_count", dohStats.fallbackCount)
+    root.put("doh_circuit_open", DoHResolver.isCircuitOpen())
+    root.put("dns_cache_hits", cacheStats.hits)
+    root.put("dns_cache_misses", cacheStats.misses)
+    root.put("dns_cache_hit_rate_pct", cacheStats.hitRatePercent())
+    root.put("dns_cache_entries", cacheStats.entries)
     root.put("auto_update_24h", autoUpdateFeeds)
     root.put("auto_update_wifi_only", autoUpdateWifiOnly)
     root.put("threat_feed_domains", feedDomainCount)

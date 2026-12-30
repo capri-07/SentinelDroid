@@ -58,10 +58,10 @@ fun SentinelBootSplash(
 ) {
     val stages = remember {
         listOf(
-            "[INIT] Khởi động nhân bảo vệ DNS/DoH...",
-            "[INIT] Nạp Threat Feed & SNTL Bloom DB...",
-            "[INIT] Kết nối AI Agent (3.5 Flash-Lite)...",
-            "[READY] Hệ thống sẵn sàng."
+            "[INIT] Khởi động nhân VPN Dual-Stack & DoH...",
+            "[INIT] Nạp Threat Feed, AdBlock & SNTL Bloom DB...",
+            "[INIT] Kết nối AI Security Agent 2.0...",
+            "[READY] Hệ thống Liquid Glass v11.0 sẵn sàng."
         )
     }
     var stageIdx by remember { mutableIntStateOf(0) }

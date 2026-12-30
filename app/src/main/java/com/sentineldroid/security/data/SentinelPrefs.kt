@@ -11,13 +11,45 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_UPSTREAM_DNS, DEFAULT_DNS) ?: DEFAULT_DNS
         set(value) = prefs.edit().putString(KEY_UPSTREAM_DNS, value.trim()).apply()
 
+    var customDohUrl: String
+        get() = prefs.getString(KEY_CUSTOM_DOH_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_DOH_URL, value.trim()).apply()
+
     var dohEnabled: Boolean
         get() = prefs.getBoolean(KEY_DOH_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_DOH_ENABLED, value).apply()
 
+    var dnsRebindProtection: Boolean
+        get() = prefs.getBoolean(KEY_DNS_REBIND_PROTECTION, true)
+        set(value) = prefs.edit().putBoolean(KEY_DNS_REBIND_PROTECTION, value).apply()
+
+    var cnameUnmasking: Boolean
+        get() = prefs.getBoolean(KEY_CNAME_UNMASKING, true)
+        set(value) = prefs.edit().putBoolean(KEY_CNAME_UNMASKING, value).apply()
+
     var adBlockEnabled: Boolean
         get() = prefs.getBoolean(KEY_ADBLOCK_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_ENABLED, value).apply()
+
+    var strictAdBlock: Boolean
+        get() = prefs.getBoolean(KEY_STRICT_ADBLOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_STRICT_ADBLOCK, value).apply()
+
+    var zeroIpBlockResponse: Boolean
+        get() = prefs.getBoolean(KEY_ZERO_IP_RESPONSE, true)
+        set(value) = prefs.edit().putBoolean(KEY_ZERO_IP_RESPONSE, value).apply()
+
+    var ipv6VpnEnabled: Boolean
+        get() = prefs.getBoolean(KEY_IPV6_VPN_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_IPV6_VPN_ENABLED, value).apply()
+
+    var autoStartOnBoot: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_START_BOOT, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_START_BOOT, value).apply()
+
+    var auditSystemApps: Boolean
+        get() = prefs.getBoolean(KEY_AUDIT_SYSTEM_APPS, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUDIT_SYSTEM_APPS, value).apply()
 
     var adBlockDomainCount: Int
         get() = prefs.getInt(KEY_ADBLOCK_COUNT, 0)
@@ -60,11 +92,11 @@ class SentinelPrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_IOC_RULES_URL, value.trim()).apply()
 
     var iocRuleCount: Int
-        get() = prefs.getInt(KEY_IOC_RULE_COUNT, 30)
+        get() = prefs.getInt(KEY_IOC_RULE_COUNT, 55)
         set(value) = prefs.edit().putInt(KEY_IOC_RULE_COUNT, value).apply()
 
     var iocRulesUpdated: String
-        get() = prefs.getString(KEY_IOC_RULES_UPDATED, "Mặc định (30 luật)") ?: "Mặc định (30 luật)"
+        get() = prefs.getString(KEY_IOC_RULES_UPDATED, "Mặc định (55 luật)") ?: "Mặc định (55 luật)"
         set(value) = prefs.edit().putString(KEY_IOC_RULES_UPDATED, value).apply()
 
     var feedLastUpdated: String
@@ -87,6 +119,14 @@ class SentinelPrefs(context: Context) {
         get() = prefs.getString(KEY_DISMISSED_UPDATE_VERSION, "") ?: ""
         set(value) = prefs.edit().putString(KEY_DISMISSED_UPDATE_VERSION, value.trim()).apply()
 
+    fun activeDohEndpoint(): String {
+        val custom = customDohUrl.trim()
+        if (custom.startsWith("https://") && custom.length > 12) {
+            return custom
+        }
+        return dohEndpointFor(upstreamDns)
+    }
+
     fun getCustomBlockedDomains(): Set<String> {
         return prefs.getStringSet(KEY_CUSTOM_BLOCKS, emptySet())
             ?.map { it.lowercase().trim() }
@@ -95,27 +135,83 @@ class SentinelPrefs(context: Context) {
     }
 
     fun addCustomBlockedDomain(domain: String) {
-        val clean = domain.lowercase().trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .substringBefore("/")
-            .trim('.')
+        val clean = sanitizeDomain(domain)
         if (clean.isEmpty()) return
-        val updated = getCustomBlockedDomains().toMutableSet()
-        updated.add(clean)
-        prefs.edit().putStringSet(KEY_CUSTOM_BLOCKS, updated).apply()
+        val updatedBlocks = getCustomBlockedDomains().toMutableSet().apply { add(clean) }
+        val updatedAllows = getCustomAllowedDomains().toMutableSet().apply { remove(clean) }
+        prefs.edit()
+            .putStringSet(KEY_CUSTOM_BLOCKS, updatedBlocks)
+            .putStringSet(KEY_CUSTOM_ALLOWS, updatedAllows)
+            .apply()
     }
 
     fun removeCustomBlockedDomain(domain: String) {
         val updated = getCustomBlockedDomains().toMutableSet()
-        updated.remove(domain.lowercase().trim())
+        updated.remove(sanitizeDomain(domain))
         prefs.edit().putStringSet(KEY_CUSTOM_BLOCKS, updated).apply()
     }
 
+    fun getCustomAllowedDomains(): Set<String> {
+        return prefs.getStringSet(KEY_CUSTOM_ALLOWS, emptySet())
+            ?.map { it.lowercase().trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet() ?: emptySet()
+    }
+
+    fun addCustomAllowedDomain(domain: String) {
+        val clean = sanitizeDomain(domain)
+        if (clean.isEmpty()) return
+        val updatedAllows = getCustomAllowedDomains().toMutableSet().apply { add(clean) }
+        val updatedBlocks = getCustomBlockedDomains().toMutableSet().apply { remove(clean) }
+        prefs.edit()
+            .putStringSet(KEY_CUSTOM_ALLOWS, updatedAllows)
+            .putStringSet(KEY_CUSTOM_BLOCKS, updatedBlocks)
+            .apply()
+    }
+
+    fun removeCustomAllowedDomain(domain: String) {
+        val updated = getCustomAllowedDomains().toMutableSet()
+        updated.remove(sanitizeDomain(domain))
+        prefs.edit().putStringSet(KEY_CUSTOM_ALLOWS, updated).apply()
+    }
+
+    fun getVpnBypassPackages(): Set<String> {
+        return prefs.getStringSet(KEY_VPN_BYPASS_PKGS, emptySet())
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet() ?: emptySet()
+    }
+
+    fun setVpnBypassPackage(packageName: String, bypassed: Boolean) {
+        val clean = packageName.trim()
+        if (clean.isEmpty()) return
+        val updated = getVpnBypassPackages().toMutableSet()
+        if (bypassed) updated.add(clean) else updated.remove(clean)
+        prefs.edit().putStringSet(KEY_VPN_BYPASS_PKGS, updated).apply()
+    }
+
+    private fun sanitizeDomain(raw: String): String {
+        return raw.lowercase().trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("*.")
+            .substringBefore("/")
+            .substringBefore(":")
+            .trim('.')
+    }
+
     companion object {
-        private const val KEY_UPSTREAM_DNS = "upstream_dns"
-        private const val KEY_DOH_ENABLED = "doh_enabled"
+        const val KEY_UPSTREAM_DNS = "upstream_dns"
+        const val KEY_CUSTOM_DOH_URL = "custom_doh_url"
+        const val KEY_DOH_ENABLED = "doh_enabled"
+        const val KEY_DNS_REBIND_PROTECTION = "dns_rebind_protection"
+        const val KEY_CNAME_UNMASKING = "cname_unmasking"
         const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
+        const val KEY_STRICT_ADBLOCK = "strict_adblock"
+        const val KEY_ZERO_IP_RESPONSE = "zero_ip_block_response"
+        const val KEY_IPV6_VPN_ENABLED = "ipv6_vpn_enabled"
+        const val KEY_AUTO_START_BOOT = "auto_start_vpn_boot"
+        const val KEY_AUDIT_SYSTEM_APPS = "audit_system_apps"
         private const val KEY_ADBLOCK_COUNT = "adblock_domain_count"
         private const val KEY_ADBLOCK_UPDATED = "adblock_last_updated"
         private const val KEY_AUTO_UPDATE_FEEDS = "auto_update_feeds"
@@ -132,6 +228,8 @@ class SentinelPrefs(context: Context) {
         private const val KEY_IOC_RULES_UPDATED = "ioc_rules_updated"
         const val DEFAULT_IOC_RULES_URL = "https://raw.githubusercontent.com/capri-07/SentinelDroid/main/ioc_rules.json"
         const val KEY_CUSTOM_BLOCKS = "custom_blocked_domains"
+        const val KEY_CUSTOM_ALLOWS = "custom_allowed_domains"
+        const val KEY_VPN_BYPASS_PKGS = "vpn_bypass_packages"
         private const val KEY_FEED_UPDATED = "feed_last_updated"
         private const val KEY_FEED_COUNT = "feed_domain_count"
         private const val KEY_AUTO_CHECK_APP_UPDATE = "auto_check_app_update"
@@ -143,15 +241,27 @@ class SentinelPrefs(context: Context) {
         val DNS_PRESETS = listOf(
             "9.9.9.9" to "Quad9 (Chặn mã độc)",
             "1.1.1.2" to "Cloudflare Security",
-            "94.140.14.14" to "AdGuard DNS",
-            "1.1.1.1" to "Cloudflare Nhanh"
+            "94.140.14.14" to "AdGuard DNS (Chặn QC)",
+            "194.242.2.4" to "Mullvad AdBlock",
+            "1.1.1.3" to "Cloudflare Family",
+            "1.1.1.1" to "Cloudflare Nhanh",
+            "8.8.8.8" to "Google Public DNS"
         )
 
         val DOH_ENDPOINTS = mapOf(
             "9.9.9.9" to "https://dns.quad9.net/dns-query",
             "1.1.1.2" to "https://security.cloudflare-dns.com/dns-query",
             "94.140.14.14" to "https://dns.adguard-dns.com/dns-query",
-            "1.1.1.1" to "https://cloudflare-dns.com/dns-query"
+            "194.242.2.4" to "https://adblock.dns.mullvad.net/dns-query",
+            "1.1.1.3" to "https://family.cloudflare-dns.com/dns-query",
+            "1.1.1.1" to "https://cloudflare-dns.com/dns-query",
+            "8.8.8.8" to "https://dns.google/dns-query"
+        )
+
+        val GEMINI_MODELS = listOf(
+            "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
+            "gemini-2.5-flash" to "2.5 Flash",
+            "gemini-2.5-pro" to "2.5 Pro"
         )
 
         fun dohEndpointFor(upstreamIp: String): String {

@@ -35,7 +35,10 @@ data class AgentStep(
 
 enum class AgentActionType {
     ENABLE_VPN,
+    ENABLE_DOH,
+    ENABLE_ADBLOCK,
     UPDATE_FEEDS,
+    DEEP_SCAN_APP,
     OPEN_APP_SETTINGS,
     UNINSTALL_APP,
     OPEN_APPS_TAB,
@@ -55,25 +58,29 @@ data class AgentReport(
     val headline: String,
     val summary: String,
     val correlations: List<String>,
+    val mitreTechniques: List<String> = emptyList(),
     val actions: List<AgentAction>,
     val steps: List<AgentStep>
 )
 
 /**
- * Autonomous multi-step AI Security Agent for SentinelDroid.
+ * Autonomous multi-step AI Security Agent 2.0 for SentinelDroid.
  *
- * Works in two modes:
- * 1. Cloud LLM Mode (Gemini API via REST when user configures a local Gemini API key)
- * 2. Offline Heuristic Expert Mode (zero network/key required, deterministic threat correlation)
+ * Features:
+ * 1. Cloud LLM Mode (Gemini REST API with automatic model & thinkingConfig fallback)
+ * 2. Offline Heuristic Expert Mode (zero network/key required, MITRE ATT&CK Mobile mapping)
+ * 3. Interactive Security Q&A Assistant (answers live device/DNS/APK questions online or offline)
  */
 object SentinelAiAgent {
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 35_000
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    private const val FALLBACK_MODEL = "gemini-2.5-flash"
     const val DEFAULT_THINKING_LEVEL = "high"
 
     private data class GeminiCallResult(
         val text: String?,
+        val usedModel: String = DEFAULT_MODEL,
         val errorLabel: String? = null
     )
 
@@ -83,16 +90,17 @@ object SentinelAiAgent {
         modelName: String = DEFAULT_MODEL,
         thinkingLevel: String = DEFAULT_THINKING_LEVEL,
         dohEnabled: Boolean,
+        adBlockEnabled: Boolean = true,
         feedDomainCount: Int,
         targetFile: FileScanResult? = null,
         onProgress: (List<AgentStep>) -> Unit
     ): AgentReport {
         val steps = mutableListOf(
-            AgentStep("posture", "Kiểm tra tư thế thiết bị", "Đang chờ...", AgentStepState.PENDING),
-            AgentStep("apps", "Kiểm toán ứng dụng cài đặt", "Đang chờ...", AgentStepState.PENDING),
-            AgentStep("firewall", "Đối chiếu tường lửa, DoH & Cache", "Đang chờ...", AgentStepState.PENDING),
-            AgentStep("file", "Phân tích file mục tiêu", "Đang chờ...", AgentStepState.PENDING),
-            AgentStep("reason", "AI Agent suy luận & lập phương án", "Đang chờ...", AgentStepState.PENDING)
+            AgentStep("posture", "Kiểm tra 11 chỉ số tư thế thiết bị", "Đang chờ...", AgentStepState.PENDING),
+            AgentStep("apps", "Kiểm toán ứng dụng & quyền nhạy cảm", "Đang chờ...", AgentStepState.PENDING),
+            AgentStep("firewall", "Đối chiếu VPN, DoH, AdBlock & CNAME", "Đang chờ...", AgentStepState.PENDING),
+            AgentStep("file", "Phân tích tĩnh APK & Packer", "Đang chờ...", AgentStepState.PENDING),
+            AgentStep("reason", "AI Agent 2.0 ánh xạ MITRE & lập phương án", "Đang chờ...", AgentStepState.PENDING)
         )
 
         fun updateStep(index: Int, detail: String, state: AgentStepState) {
@@ -101,18 +109,18 @@ object SentinelAiAgent {
         }
 
         // Step 1: Device posture
-        updateStep(0, "Đang rà Root, ADB, CA lạ, mã hóa...", AgentStepState.RUNNING)
+        updateStep(0, "Đang rà Root, ADB, Accessibility, OTP Listener, CA...", AgentStepState.RUNNING)
         val posture: PostureReport = DevicePostureChecker.runChecks(context)
         val failedChecks = posture.checks.filter { !it.passed }
         updateStep(
             0,
-            if (failedChecks.isEmpty()) "Tất cả kiểm tra đạt (${posture.score}/100)"
+            if (failedChecks.isEmpty()) "Tất cả 11 kiểm tra đạt (${posture.score}/100)"
             else "${failedChecks.size} cảnh báo tư thế (${posture.score}/100)",
             if (failedChecks.isEmpty()) AgentStepState.DONE else AgentStepState.WARN
         )
 
         // Step 2: App audit
-        updateStep(1, "Đang soi quyền & nguồn cài ứng dụng...", AgentStepState.RUNNING)
+        updateStep(1, "Đang soi quyền Trợ năng, OTP, SMS & chữ ký Bloom DB...", AgentStepState.RUNNING)
         val apps: List<AuditedApp> = AppAuditor.auditInstalledApps(context, includeSystem = false)
         val criticalApps = apps.filter { it.riskLevel == RiskLevel.CRITICAL || it.riskLevel == RiskLevel.HIGH }
             .sortedByDescending { it.riskScore }
@@ -124,30 +132,32 @@ object SentinelAiAgent {
         )
 
         // Step 3: Firewall, DoH & DNS cache telemetry
-        updateStep(2, "Đang kiểm tra trạng thái VPN, DoH, Cache & Threat Feed...", AgentStepState.RUNNING)
+        updateStep(2, "Đang kiểm tra trạng thái VPN Dual-Stack, DoH & Cache...", AgentStepState.RUNNING)
         val fw = FirewallState.state.value
         val doh = DoHResolver.stats.value
         val cache = DnsCache.stats.value
         val activeFeedCount = maxOf(feedDomainCount, ThreatBlocklist.externalDomainCount())
-        val recentBlocked = fw.logs.filter { it.blocked }.take(5).map { it.domain }.distinct()
+        val activeAdCount = ThreatBlocklist.externalAdDomainCount()
+        val recentBlocked = fw.logs.filter { it.blocked }.take(6).map { it.domain }.distinct()
         updateStep(
             2,
             buildString {
                 append(if (fw.isRunning) "VPN bật" else "VPN tắt")
-                append(if (dohEnabled) " • DoH (${doh.successCount} OK)" else " • UDP")
+                append(if (dohEnabled) " • DoH (${doh.avgLatencyMs}ms)" else " • UDP")
                 if (cache.hits + cache.misses > 0) {
                     append(" • Cache ${cache.hitRatePercent()}%")
                 }
-                append(" • $activeFeedCount domain")
+                append(" • ${activeFeedCount + activeAdCount} domain")
             },
-            if (fw.isRunning && activeFeedCount > 0) AgentStepState.DONE else AgentStepState.WARN
+            if (fw.isRunning && activeFeedCount > 0 && dohEnabled) AgentStepState.DONE else AgentStepState.WARN
         )
 
         // Step 4: Optional target file inspection
         if (targetFile != null) {
+            val packerNote = targetFile.packerDetected?.let { ", $it" } ?: ""
             updateStep(
                 3,
-                "${targetFile.fileName} (${targetFile.riskScore}/100, entropy ${"%.2f".format(targetFile.entropy)})",
+                "${targetFile.fileName} (${targetFile.riskScore}/100, entropy ${"%.2f".format(targetFile.entropy)}$packerNote)",
                 if (targetFile.riskLevel == RiskLevel.CRITICAL || targetFile.riskLevel == RiskLevel.HIGH) {
                     AgentStepState.WARN
                 } else {
@@ -158,19 +168,23 @@ object SentinelAiAgent {
             updateStep(3, "Không có file APK đang chọn", AgentStepState.DONE)
         }
 
-        // Step 5: Correlation + AI Reasoning
+        // Step 5: MITRE Mapping + Correlation + AI Reasoning
+        val mitre = buildMitreMapping(posture, criticalApps, targetFile)
         val offlineCorrelations = buildCorrelations(
             posture = posture,
             criticalApps = criticalApps,
             sideloadApps = sideloadApps,
             vpnRunning = fw.isRunning,
             dohEnabled = dohEnabled,
+            adBlockEnabled = adBlockEnabled,
             feedCount = activeFeedCount,
             recentBlocked = recentBlocked,
             targetFile = targetFile
         )
         val actions = buildActions(
             vpnRunning = fw.isRunning,
+            dohEnabled = dohEnabled,
+            adBlockEnabled = adBlockEnabled,
             feedCount = activeFeedCount,
             topRiskApp = criticalApps.firstOrNull(),
             hasPostureIssues = failedChecks.isNotEmpty()
@@ -184,27 +198,31 @@ object SentinelAiAgent {
 
         val trimmedKey = apiKey.trim()
         val (engineMode, headline, summary) = if (trimmedKey.isNotEmpty()) {
-            updateStep(4, "Đang gửi telemetry ẩn danh cho $modelName...", AgentStepState.RUNNING)
+            val requestedModel = modelName.ifBlank { DEFAULT_MODEL }
+            updateStep(4, "Đang gửi telemetry ẩn danh cho $requestedModel...", AgentStepState.RUNNING)
             val prompt = buildTelemetryPrompt(
                 posture = posture,
                 criticalApps = criticalApps,
                 sideloadCount = sideloadApps.size,
                 vpnRunning = fw.isRunning,
                 dohEnabled = dohEnabled,
+                adBlockEnabled = adBlockEnabled,
                 dohOk = doh.successCount,
+                dohAvgMs = doh.avgLatencyMs,
                 dohFallback = doh.fallbackCount,
                 cacheHitRate = cache.hitRatePercent(),
                 feedCount = activeFeedCount,
                 blockedQueries = fw.blockedQueries,
+                blockedAds = fw.blockedAds,
                 totalQueries = fw.totalQueries,
                 recentBlocked = recentBlocked,
+                mitre = mitre,
                 targetFile = targetFile
             )
-            val activeModel = if (modelName == "gemini-2.5-flash") DEFAULT_MODEL else modelName
-            val aiCall = callGeminiApi(trimmedKey, activeModel, thinkingLevel, prompt)
+            val aiCall = callGeminiWithFallback(trimmedKey, requestedModel, thinkingLevel, prompt)
             if (aiCall.text != null) {
                 Triple(
-                    "$activeModel ($thinkingLevel)",
+                    "${aiCall.usedModel} ($thinkingLevel)",
                     extractHeadline(aiCall.text, threatLevel),
                     aiCall.text.trim()
                 )
@@ -212,15 +230,15 @@ object SentinelAiAgent {
                 val fallback = buildOfflineSummary(threatLevel, offlineCorrelations, targetFile, criticalApps.firstOrNull())
                 val reason = aiCall.errorLabel ?: "API lỗi"
                 Triple(
-                    "Offline Agent ($reason)",
+                    "Offline Agent 2.0 ($reason)",
                     fallback.first,
                     fallback.second
                 )
             }
         } else {
-            updateStep(4, "Đang suy luận bằng bộ luật cục bộ (Offline)...", AgentStepState.RUNNING)
+            updateStep(4, "Đang suy luận bằng chuyên gia cục bộ & MITRE ATT&CK...", AgentStepState.RUNNING)
             val offline = buildOfflineSummary(threatLevel, offlineCorrelations, targetFile, criticalApps.firstOrNull())
-            Triple("Offline Expert Agent", offline.first, offline.second)
+            Triple("Offline Expert Agent 2.0", offline.first, offline.second)
         }
 
         updateStep(
@@ -237,9 +255,188 @@ object SentinelAiAgent {
             headline = headline,
             summary = summary,
             correlations = offlineCorrelations,
+            mitreTechniques = mitre,
             actions = actions,
             steps = steps.toList()
         )
+    }
+
+    /**
+     * Interactive Q&A security consultation backed by live device context (Gemini API or Offline Expert).
+     */
+    fun askSecurityQuestion(
+        question: String,
+        apiKey: String,
+        modelName: String,
+        thinkingLevel: String,
+        posture: PostureReport,
+        auditedApps: List<AuditedApp>,
+        dohEnabled: Boolean,
+        adBlockEnabled: Boolean,
+        feedCount: Int,
+        targetFile: FileScanResult?
+    ): Pair<String, String> {
+        val cleanQ = question.trim()
+        if (cleanQ.isEmpty()) {
+            return "Offline Expert" to "Hãy nhập câu hỏi bảo mật cần kiểm tra."
+        }
+        val fw = FirewallState.state.value
+        val criticalApps = auditedApps.filter { it.riskLevel == RiskLevel.CRITICAL || it.riskLevel == RiskLevel.HIGH }
+        val trimmedKey = apiKey.trim()
+
+        if (trimmedKey.isNotEmpty()) {
+            val prompt = buildString {
+                appendLine("Bạn là AI Security Agent trong ứng dụng bảo mật Android SentinelDroid v11.0.")
+                appendLine("Trả lời trực diện, ngắn gọn bằng tiếng Việt có dấu (3-5 câu, không dùng dấu gạch ngang dài, không markdown rườm rà).")
+                appendLine("Bối cảnh thiết bị thực tế hiện tại:")
+                appendLine("- Điểm tư thế: ${posture.score}/100, lỗi: ${posture.checks.filter { !it.passed }.map { "${it.title}: ${it.status}" }}")
+                appendLine("- VPN chạy: ${fw.isRunning}, DoH: $dohEnabled, AdBlock: $adBlockEnabled, Threat domains: $feedCount, Đã chặn: ${fw.blockedQueries}/${fw.totalQueries} (QC: ${fw.blockedAds})")
+                appendLine("- Domain bị chặn gần đây: ${fw.logs.filter { it.blocked }.take(6).map { it.domain }.distinct()}")
+                appendLine("- App rủi ro cao (${criticalApps.size}): ${criticalApps.take(5).map { "${it.appName} (${it.packageName}, ${it.riskScore}/100, quyền=${it.riskyPermissions})" }}")
+                if (targetFile != null) {
+                    appendLine("- File đang quét: ${targetFile.fileName}, điểm=${targetFile.riskScore}/100, packer=${targetFile.packerDetected}, IOC=${targetFile.iocFindings.take(6)}")
+                }
+                appendLine()
+                appendLine("Câu hỏi của người dùng: $cleanQ")
+            }
+            val res = callGeminiWithFallback(trimmedKey, modelName.ifBlank { DEFAULT_MODEL }, thinkingLevel, prompt)
+            if (res.text != null) {
+                return res.usedModel to res.text.trim()
+            }
+        }
+
+        // Rich deterministic Offline Expert Q&A responder
+        return "Offline Expert 2.0" to answerOfflineQuestion(
+            question = cleanQ,
+            posture = posture,
+            criticalApps = criticalApps,
+            sideloadCount = auditedApps.count { it.isSideloaded },
+            vpnRunning = fw.isRunning,
+            dohEnabled = dohEnabled,
+            adBlockEnabled = adBlockEnabled,
+            blockedTotal = fw.blockedQueries,
+            blockedAds = fw.blockedAds,
+            feedCount = feedCount,
+            targetFile = targetFile
+        )
+    }
+
+    private fun answerOfflineQuestion(
+        question: String,
+        posture: PostureReport,
+        criticalApps: List<AuditedApp>,
+        sideloadCount: Int,
+        vpnRunning: Boolean,
+        dohEnabled: Boolean,
+        adBlockEnabled: Boolean,
+        blockedTotal: Long,
+        blockedAds: Long,
+        feedCount: Int,
+        targetFile: FileScanResult?
+    ): String {
+        val q = question.lowercase()
+        val failed = posture.checks.filter { !it.passed }
+
+        return when {
+            q.contains("otp") || q.contains("ngân hàng") || q.contains("bank") || q.contains("ví") -> {
+                val otpRisks = criticalApps.filter { app ->
+                    app.riskyPermissions.any { it.contains("Trợ năng") || it.contains("OTP") || it.contains("SMS") || it.contains("Overlay") }
+                }
+                val postureAcc = failed.filter { it.title.contains("Trợ năng") || it.title.contains("OTP") || it.title.contains("CA") }
+                buildString {
+                    if (otpRisks.isEmpty() && postureAcc.isEmpty()) {
+                        append("Hiện chưa phát hiện ứng dụng bên thứ ba nào lạm dụng tổ hợp quyền chiếm đoạt OTP (Trợ năng + SMS/Đọc thông báo) hoặc chứng chỉ CA lạ. ")
+                    } else {
+                        if (otpRisks.isNotEmpty()) {
+                            append("Cảnh báo bảo vệ OTP: có ${otpRisks.size} ứng dụng giữ quyền nhạy cảm với ngân hàng, đứng đầu là ${otpRisks.first().appName} (${otpRisks.first().riskScore}/100). ")
+                        }
+                        if (postureAcc.isNotEmpty()) {
+                            append("Tư thế hệ thống ghi nhận: ${postureAcc.joinToString("; ") { "${it.title} (${it.status})" }}. ")
+                        }
+                    }
+                    append(if (vpnRunning && dohEnabled) "Tường lửa DoH đang bật giúp chống giả mạo DNS trang ngân hàng." else "Bạn nên bật ngay Tường lửa VPN + DoH để chống chuyển hướng phishing ngân hàng.")
+                }
+            }
+            q.contains("quảng cáo") || q.contains("adblock") || q.contains("tracker") || q.contains("dns") || q.contains("doh") -> {
+                buildString {
+                    append("Trạng thái lọc mạng: VPN ${if (vpnRunning) "đang bật" else "đang tắt"}, DoH ${if (dohEnabled) "đang mã hóa RFC 8484" else "đang tắt"}, AdBlock ${if (adBlockEnabled) "đang bật" else "đang tắt"}. ")
+                    append("Đã chặn tổng cộng $blockedTotal truy vấn (trong đó có $blockedAds quảng cáo/tracker) với $feedCount domain mã độc đã nạp. ")
+                    if (!vpnRunning || !adBlockEnabled || feedCount == 0) {
+                        append("Để chặn quảng cáo tối đa trên trình duyệt và OEM, hãy bật VPN + AdBlock + CNAME ẩn và bấm Cập nhật Feed ở tab Tường lửa.")
+                    } else {
+                        append("Nếu có ứng dụng bị lỗi tải nội dung do chặn nhầm, bạn có thể chạm nút Cho phép (Whitelist) ngay trên dòng nhật ký DNS.")
+                    }
+                }
+            }
+            q.contains("file") || q.contains("apk") || (targetFile != null && q.contains("cài")) -> {
+                if (targetFile == null) {
+                    "Chưa có file APK nào được nạp ở tab Quét file. Bạn có thể chọn một file APK hoặc bấm 'Quét sâu APK' ngay trên bất kỳ ứng dụng nào ở tab Ứng dụng."
+                } else {
+                    buildString {
+                        append("File ${targetFile.fileName} đạt mức ${targetFile.riskLevel.label} (${targetFile.riskScore}/100), Entropy ${"%.2f".format(targetFile.entropy)}/8.00. ")
+                        targetFile.packerDetected?.let { append("Phát hiện bộ đóng gói $it. ") }
+                        if (targetFile.signatureHit != null) {
+                            append("CẢNH BÁO ĐỎ: Khớp chữ ký mã độc (${targetFile.signatureHit}), tuyệt đối không cài đặt! ")
+                        } else if (targetFile.riskScore >= 45) {
+                            append("Ghi nhận ${targetFile.iocFindings.size} dấu hiệu IOC và ${targetFile.owaspFindings.size} cảnh báo OWASP, khuyến nghị không cài đặt nếu không rõ nguồn gốc.")
+                        } else {
+                            append("Không thấy chữ ký mã độc cục bộ, nhưng hãy đối chiếu thêm VirusTotal trước khi cài.")
+                        }
+                    }
+                }
+            }
+            else -> {
+                buildString {
+                    append("Tổng hợp nhanh: Điểm tư thế thiết bị đạt ${posture.score}/100 (${failed.size} mục cần lưu ý), có ${criticalApps.size} ứng dụng rủi ro cao và $sideloadCount ứng dụng cài ngoài Play Store. ")
+                    if (criticalApps.isNotEmpty()) {
+                        val top = criticalApps.first()
+                        append("Ưu tiên số 1 là kiểm tra hoặc quét sâu APK của '${top.appName}' (${top.riskScore}/100). ")
+                    }
+                    if (!vpnRunning) {
+                        append("Hãy bật Tường lửa DNS/DoH để kích hoạt lớp chắn thời gian thực.")
+                    } else {
+                        append("Lớp chắn VPN/DoH đang hoạt động bình thường.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildMitreMapping(
+        posture: PostureReport,
+        criticalApps: List<AuditedApp>,
+        targetFile: FileScanResult?
+    ): List<String> {
+        val tags = LinkedHashSet<String>()
+        val iocs = (targetFile?.iocFindings ?: emptyList()).joinToString(" ").lowercase()
+        val perms = criticalApps.flatMap { it.riskyPermissions }.joinToString(" ").lowercase()
+        val failedTitles = posture.checks.filter { !it.passed }.joinToString(" ") { it.title }.lowercase()
+
+        if (perms.contains("trợ năng") || iocs.contains("accessibility") || iocs.contains("dispatchgesture") || failedTitles.contains("trợ năng")) {
+            tags.add("MITRE T1417 • Input Capture / Accessibility")
+        }
+        if (perms.contains("otp") || iocs.contains("notificationlistener") || failedTitles.contains("otp")) {
+            tags.add("MITRE T1517 • Access Notifications / 2FA")
+        }
+        if (perms.contains("sms") || iocs.contains("sms")) {
+            tags.add("MITRE T1582 • SMS Control")
+        }
+        if (targetFile != null && (targetFile.entropy > 7.65 || targetFile.packerDetected != null || iocs.contains("dexclassloader") || iocs.contains("memfd_create"))) {
+            tags.add("MITRE T1406 • Obfuscated / Dynamic Payload")
+        }
+        if (iocs.contains("[c2]") || iocs.contains("[exfil]")) {
+            tags.add("MITRE T1437 • C2 / Webhook Exfiltration")
+        }
+        if (iocs.contains("clipper") || iocs.contains("mnemonic") || iocs.contains("clipboard")) {
+            tags.add("MITRE T1636 • Clipboard / Crypto Theft")
+        }
+        if (failedTitles.contains("ca ") || failedTitles.contains("mitm")) {
+            tags.add("MITRE T1600 • Weaken Encryption / Custom CA")
+        }
+        if (failedTitles.contains("root") || failedTitles.contains("adb") || iocs.contains("[root]")) {
+            tags.add("MITRE T1404 • Privilege Escalation / ADB")
+        }
+        return tags.toList()
     }
 
     private fun computeOverallThreat(
@@ -261,6 +458,7 @@ object SentinelAiAgent {
         sideloadApps: List<AuditedApp>,
         vpnRunning: Boolean,
         dohEnabled: Boolean,
+        adBlockEnabled: Boolean,
         feedCount: Int,
         recentBlocked: List<String>,
         targetFile: FileScanResult?
@@ -269,31 +467,32 @@ object SentinelAiAgent {
 
         if (targetFile != null) {
             val iocText = targetFile.iocFindings.joinToString(" ").lowercase()
-            val hasEvasion = iocText.contains("dexclassloader") || iocText.contains("inmemory") || targetFile.entropy > 7.65
+            val hasEvasion = iocText.contains("dexclassloader") || iocText.contains("inmemory") ||
+                iocText.contains("memfd_create") || targetFile.entropy > 7.65 || targetFile.packerDetected != null
             val hasExfil = iocText.contains("telegram") || iocText.contains("discord") ||
-                iocText.contains("webhook") || iocText.contains("ngrok") || iocText.contains("onion.ws")
+                iocText.contains("webhook") || iocText.contains("ngrok") || iocText.contains("onion")
             val hasMasquerade = targetFile.suspiciousEntries.any {
                 it.contains("Ngụy trang") || it.contains("Zip Slip") || it.contains("ZIP Bomb")
             }
+            targetFile.packerDetected?.let {
+                list.add("Phát hiện trình đóng gói mã (Packer): $it che giấu cấu trúc DEX thực.")
+            }
             if (hasMasquerade) {
-                list.add("Cảnh báo ngụy trang / cấu trúc archive nguy hiểm (double-extension, Zip Slip hoặc ZIP Bomb).")
+                list.add("Cảnh báo ngụy trang hoặc cấu trúc archive nguy hiểm (double-extension, Zip Slip hoặc ZIP Bomb).")
             }
             if (hasEvasion && hasExfil) {
-                list.add("Chuỗi tấn công dropper: file vừa có dấu hiệu nén/nạp code động vừa có kênh tuồn dữ liệu ra ngoài (C2/Exfil).")
+                list.add("Chuỗi tấn công dropper: file vừa nén/nạp code động vừa có kênh tuồn dữ liệu ra ngoài (C2/Exfil).")
             } else if (targetFile.entropy > 7.65) {
-                list.add("File mục tiêu có Entropy cao (${"%.2f".format(targetFile.entropy)}/8.00), nghi bị pack hoặc mã hóa payload.")
-            }
-            if (targetFile.suspiciousEntries.isNotEmpty()) {
-                list.add("Phát hiện ${targetFile.suspiciousEntries.size} dấu hiệu payload ẩn/bất thường bên trong archive.")
+                list.add("File mục tiêu có Entropy cao (${"%.2f".format(targetFile.entropy)}/8.00), nghi bị mã hóa payload.")
             }
             if (targetFile.signatureHit != null) {
-                list.add("Khớp chữ ký ngoại tuyến: ${targetFile.signatureHit}")
+                list.add("Khớp chữ ký mã độc: ${targetFile.signatureHit}")
             }
             if (targetFile.owaspFindings.isNotEmpty()) {
-                list.add("Ánh xạ OWASP MASTG v2: ${targetFile.owaspFindings.size} điểm yếu tĩnh.")
+                list.add("Ánh xạ OWASP MASTG v2: ${targetFile.owaspFindings.size} điểm yếu bảo mật tĩnh.")
             }
             if (targetFile.virusTotalSummary != null) {
-                list.add("Kết quả VirusTotal: ${targetFile.virusTotalSummary}")
+                list.add("Đối chiếu VirusTotal: ${targetFile.virusTotalSummary}")
             }
         }
 
@@ -302,22 +501,27 @@ object SentinelAiAgent {
             list.add("App rủi ro cao nhất: ${top.appName} (${top.riskScore}/100${if (top.isSideloaded) ", cài ngoài Play Store" else ""}).")
         }
         if (sideloadApps.size >= 3) {
-            list.add("Có ${sideloadApps.size} ứng dụng cài từ nguồn ngoài, làm tăng bề mặt tấn công.")
+            list.add("Có ${sideloadApps.size} ứng dụng cài từ nguồn ngoài, làm tăng bề mặt tấn công dropper.")
         }
         if (!vpnRunning) {
-            list.add("Tường lửa DNS cục bộ đang tắt, không thể chặn domain C2/phishing/DGA theo thời gian thực.")
-        } else if (!dohEnabled) {
-            list.add("Tường lửa đang chạy UDP cổng 53 không mã hóa. Nên bật DoH để chống nghe lén/chặn DNS.")
+            list.add("Tường lửa DNS cục bộ đang tắt, không thể chặn domain C2/phishing/CNAME ẩn theo thời gian thực.")
+        } else {
+            if (!dohEnabled) {
+                list.add("Tường lửa đang chạy UDP cổng 53 không mã hóa. Nên bật DoH để chống nghe lén và giả mạo DNS.")
+            }
+            if (!adBlockEnabled) {
+                list.add("Lớp chặn quảng cáo & OEM tracker đang tắt.")
+            }
         }
         if (feedCount == 0) {
             list.add("Chưa tải blocklist mã độc trực tuyến (URLhaus, Phishing Army, StevenBlack).")
         }
         if (recentBlocked.isNotEmpty()) {
-            list.add("Đã chặn truy vấn tới domain rủi ro: ${recentBlocked.take(3).joinToString(", ")}.")
+            list.add("Đã chặn truy vấn tới domain rủi ro/tracker: ${recentBlocked.take(3).joinToString(", ")}.")
         }
         val failed = posture.checks.filter { !it.passed }
         if (failed.isNotEmpty()) {
-            list.add("Cảnh báo thiết bị: ${failed.take(2).joinToString(", ") { it.title }}.")
+            list.add("Cảnh báo tư thế thiết bị: ${failed.take(3).joinToString(", ") { it.title }}.")
         }
 
         if (list.isEmpty()) {
@@ -328,18 +532,27 @@ object SentinelAiAgent {
 
     private fun buildActions(
         vpnRunning: Boolean,
+        dohEnabled: Boolean,
+        adBlockEnabled: Boolean,
         feedCount: Int,
         topRiskApp: AuditedApp?,
         hasPostureIssues: Boolean
     ): List<AgentAction> {
         val actions = mutableListOf<AgentAction>()
         if (!vpnRunning) {
-            actions.add(AgentAction("Bật tường lửa DNS/DoH", AgentActionType.ENABLE_VPN))
+            actions.add(AgentAction("Bật tường lửa Liquid Shield", AgentActionType.ENABLE_VPN))
+        }
+        if (!dohEnabled) {
+            actions.add(AgentAction("Bật mã hóa DoH", AgentActionType.ENABLE_DOH))
+        }
+        if (!adBlockEnabled) {
+            actions.add(AgentAction("Bật chặn quảng cáo", AgentActionType.ENABLE_ADBLOCK))
         }
         if (feedCount == 0) {
-            actions.add(AgentAction("Tải Threat Feed ngay", AgentActionType.UPDATE_FEEDS))
+            actions.add(AgentAction("Tải Threat + AdBlock Feed", AgentActionType.UPDATE_FEEDS))
         }
         if (topRiskApp != null) {
+            actions.add(AgentAction("Quét sâu APK ${topRiskApp.appName}", AgentActionType.DEEP_SCAN_APP, topRiskApp.packageName))
             actions.add(AgentAction("Thu hồi quyền ${topRiskApp.appName}", AgentActionType.OPEN_APP_SETTINGS, topRiskApp.packageName))
             if (!topRiskApp.isSystem) {
                 actions.add(AgentAction("Gỡ ${topRiskApp.appName}", AgentActionType.UNINSTALL_APP, topRiskApp.packageName))
@@ -358,22 +571,22 @@ object SentinelAiAgent {
         topRiskApp: AuditedApp?
     ): Pair<String, String> {
         val headline = when (level) {
-            RiskLevel.CRITICAL -> "Phát hiện nguy cơ cực cao, cần xử lý ngay"
+            RiskLevel.CRITICAL -> "Phát hiện nguy cơ nghiêm trọng, cần xử lý ngay"
             RiskLevel.HIGH -> "Phát hiện dấu hiệu bất thường mức cao"
-            RiskLevel.MEDIUM -> "Cần siết lại cấu hình bảo vệ"
-            RiskLevel.LOW -> "Thiết bị đang ở trạng thái an toàn"
+            RiskLevel.MEDIUM -> "Cần siết lại cấu hình phòng vệ chủ động"
+            RiskLevel.LOW -> "Thiết bị đang ở trạng thái bảo vệ tối ưu"
         }
         val body = buildString {
             when {
                 targetFile?.riskLevel == RiskLevel.CRITICAL -> {
-                    append("Không cài đặt file ${targetFile.fileName} (${targetFile.riskScore}/100). ")
-                    append("Tổ hợp chỉ số Entropy, payload ẩn và IOC trùng khớp với mẫu dropper/stealer. ")
+                    append("Tuyệt đối không cài đặt file ${targetFile.fileName} (${targetFile.riskScore}/100). ")
+                    append("Tổ hợp chỉ số Entropy, cấu trúc đóng gói và IOC trùng khớp với mẫu mã độc Android. ")
                 }
                 topRiskApp != null -> {
-                    append("Ưu tiên kiểm tra quyền hoặc gỡ bỏ ${topRiskApp.appName} (${topRiskApp.riskScore}/100). ")
+                    append("Ưu tiên bấm 'Quét sâu APK' hoặc thu hồi quyền nhạy cảm của ${topRiskApp.appName} (${topRiskApp.riskScore}/100). ")
                 }
                 else -> {
-                    append("Chưa thấy dấu hiệu mã độc rõ ràng trên các ứng dụng đã quét. ")
+                    append("Chưa thấy dấu hiệu mã độc rõ ràng trên các ứng dụng người dùng đã cài. ")
                 }
             }
             if (correlations.isNotEmpty()) {
@@ -389,45 +602,45 @@ object SentinelAiAgent {
         sideloadCount: Int,
         vpnRunning: Boolean,
         dohEnabled: Boolean,
+        adBlockEnabled: Boolean,
         dohOk: Int,
+        dohAvgMs: Long,
         dohFallback: Int,
         cacheHitRate: Int,
         feedCount: Int,
         blockedQueries: Long,
+        blockedAds: Long,
         totalQueries: Long,
         recentBlocked: List<String>,
+        mitre: List<String>,
         targetFile: FileScanResult?
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("Bạn là chuyên gia phân tích mã độc Android trong ứng dụng SentinelDroid.")
-        sb.appendLine("Hãy phân tích dữ liệu telemetry ẩn danh dưới đây và trả lời ngắn gọn bằng tiếng Việt (tối đa 5 câu, không dùng dấu gạch ngang dài, không markdown rườm rà).")
+        sb.appendLine("Bạn là chuyên gia phân tích mã độc Android trong ứng dụng SentinelDroid v11.0.")
+        sb.appendLine("Hãy phân tích dữ liệu telemetry ẩn danh dưới đây và trả lời ngắn gọn bằng tiếng Việt có dấu (tối đa 5 câu, không dùng dấu gạch ngang dài, không markdown rườm rà).")
         sb.appendLine("Dòng 1: Kết luận ngắn gọn mức độ rủi ro.")
-        sb.appendLine("Các dòng sau: Giải thích chuỗi rủi ro chính (nếu có) và hành động ưu tiên người dùng cần làm ngay.")
+        sb.appendLine("Các dòng sau: Giải thích chuỗi rủi ro chính (kèm góc nhìn MITRE ATT&CK nếu có) và hành động ưu tiên người dùng cần làm ngay.")
         sb.appendLine()
-        sb.appendLine("- Posture score: ${posture.score}/100, failed checks: ${posture.checks.filter { !it.passed }.map { it.title }}")
-        sb.appendLine("- VPN running: $vpnRunning, DoH enabled: $dohEnabled (ok=$dohOk, fallback=$dohFallback, cacheHitRate=$cacheHitRate%), threat feed domains: $feedCount")
-        sb.appendLine("- DNS queries: blocked=$blockedQueries / total=$totalQueries, recent blocked=$recentBlocked")
-        sb.appendLine("- Sideloaded apps: $sideloadCount, high/critical apps: ${criticalApps.take(5).map { "${it.appName}(${it.riskScore}, sideload=${it.isSideloaded})" }}")
+        sb.appendLine("- Posture score: ${posture.score}/100, failed checks: ${posture.checks.filter { !it.passed }.map { "${it.title}(${it.status})" }}")
+        sb.appendLine("- VPN running: $vpnRunning, DoH: $dohEnabled (ok=$dohOk, avgMs=$dohAvgMs, fallback=$dohFallback, cacheHit=$cacheHitRate%), AdBlock: $adBlockEnabled, threat feed domains: $feedCount")
+        sb.appendLine("- DNS queries: blocked=$blockedQueries (ads=$blockedAds) / total=$totalQueries, recent blocked=$recentBlocked")
+        sb.appendLine("- MITRE Mobile detections: $mitre")
+        sb.appendLine("- Sideloaded apps: $sideloadCount, high/critical apps: ${criticalApps.take(5).map { "${it.appName}(${it.riskScore}, sideload=${it.isSideloaded}, perms=${it.riskyPermissions})" }}")
         if (targetFile != null) {
-            sb.appendLine("- Target file: ${targetFile.fileName}, size=${targetFile.fileSizeBytes}, score=${targetFile.riskScore}/100, entropy=${"%.2f".format(targetFile.entropy)}")
+            sb.appendLine("- Target file: ${targetFile.fileName}, size=${targetFile.fileSizeBytes}, score=${targetFile.riskScore}/100, entropy=${"%.2f".format(targetFile.entropy)}, dexCount=${targetFile.dexCount}, packer=${targetFile.packerDetected}")
+            sb.appendLine("- Manifest flags: ${targetFile.manifestFlags}")
             sb.appendLine("- Hidden payloads: ${targetFile.suspiciousEntries}")
             sb.appendLine("- IOC findings: ${targetFile.iocFindings}")
-            if (targetFile.signatureHit != null) {
-                sb.appendLine("- Offline Signature DB hit: ${targetFile.signatureHit}")
-            }
-            if (targetFile.owaspFindings.isNotEmpty()) {
-                sb.appendLine("- OWASP MASTG v2 findings: ${targetFile.owaspFindings}")
-            }
-            if (targetFile.virusTotalSummary != null) {
-                sb.appendLine("- VirusTotal: ${targetFile.virusTotalSummary}")
-            }
+            targetFile.signatureHit?.let { sb.appendLine("- Offline Signature DB hit: $it") }
+            if (targetFile.owaspFindings.isNotEmpty()) sb.appendLine("- OWASP MASTG v2 findings: ${targetFile.owaspFindings}")
+            targetFile.virusTotalSummary?.let { sb.appendLine("- VirusTotal: $it") }
         }
         return sb.toString()
     }
 
     private fun extractHeadline(text: String, level: RiskLevel): String {
         val firstLine = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
-        if (!firstLine.isNullOrBlank() && firstLine.length <= 90) {
+        if (!firstLine.isNullOrBlank() && firstLine.length <= 95) {
             return firstLine.trimStart('#', '*', '-', ' ')
         }
         return when (level) {
@@ -438,10 +651,6 @@ object SentinelAiAgent {
         }
     }
 
-    /**
-     * Parses non-thought response text parts from Gemini REST API response JSON.
-     * Skips internal reasoning parts marked with "thought": true.
-     */
     internal fun extractResponseText(body: String): String? {
         val root = JSONObject(body)
         val candidates = root.optJSONArray("candidates") ?: return null
@@ -464,10 +673,35 @@ object SentinelAiAgent {
         return sb.toString().trim().takeIf { it.isNotEmpty() }
     }
 
+    private fun callGeminiWithFallback(
+        apiKey: String,
+        modelName: String,
+        thinkingLevel: String,
+        prompt: String
+    ): GeminiCallResult {
+        val firstTry = callGeminiApi(apiKey, modelName, thinkingLevel, includeThinkingConfig = true, prompt = prompt)
+        if (firstTry.text != null) return firstTry
+
+        // Retry without thinkingConfig if model rejected thinkingLevel (HTTP 400)
+        if (firstTry.errorLabel?.contains("400") == true) {
+            val secondTry = callGeminiApi(apiKey, modelName, thinkingLevel, includeThinkingConfig = false, prompt = prompt)
+            if (secondTry.text != null) return secondTry
+        }
+
+        // Fallback to gemini-2.5-flash if requested model returned HTTP 404
+        if (firstTry.errorLabel?.contains("404") == true && modelName != FALLBACK_MODEL) {
+            val fallbackTry = callGeminiApi(apiKey, FALLBACK_MODEL, thinkingLevel, includeThinkingConfig = false, prompt = prompt)
+            if (fallbackTry.text != null) return fallbackTry
+        }
+
+        return firstTry
+    }
+
     private fun callGeminiApi(
         apiKey: String,
         modelName: String,
         thinkingLevel: String,
+        includeThinkingConfig: Boolean,
         prompt: String
     ): GeminiCallResult {
         var conn: HttpURLConnection? = null
@@ -479,7 +713,7 @@ object SentinelAiAgent {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("User-Agent", "SentinelDroid-Android/10.0")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/11.0")
             }
 
             val payload = JSONObject().apply {
@@ -495,12 +729,13 @@ object SentinelAiAgent {
                 put(
                     "generationConfig",
                     JSONObject().apply {
-                        // gemini-3.5-flash-lite ignores custom temperature/topK/topP; use thinkingConfig instead
                         put("maxOutputTokens", 2048)
-                        put(
-                            "thinkingConfig",
-                            JSONObject().put("thinkingLevel", thinkingLevel)
-                        )
+                        if (includeThinkingConfig) {
+                            put(
+                                "thinkingConfig",
+                                JSONObject().put("thinkingLevel", thinkingLevel)
+                            )
+                        }
                     }
                 )
             }
@@ -518,20 +753,20 @@ object SentinelAiAgent {
                     404 -> "Model không tồn tại (HTTP 404)"
                     else -> "API lỗi HTTP $code"
                 }
-                return GeminiCallResult(text = null, errorLabel = errLabel)
+                return GeminiCallResult(text = null, usedModel = modelName, errorLabel = errLabel)
             }
 
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val text = extractResponseText(body)
             if (text != null) {
-                GeminiCallResult(text = text)
+                GeminiCallResult(text = text, usedModel = modelName)
             } else {
-                GeminiCallResult(text = null, errorLabel = "Phản hồi AI rỗng")
+                GeminiCallResult(text = null, usedModel = modelName, errorLabel = "Phản hồi AI rỗng")
             }
         } catch (_: java.net.SocketTimeoutException) {
-            GeminiCallResult(text = null, errorLabel = "API timeout")
+            GeminiCallResult(text = null, usedModel = modelName, errorLabel = "API timeout")
         } catch (_: Exception) {
-            GeminiCallResult(text = null, errorLabel = "Lỗi kết nối AI")
+            GeminiCallResult(text = null, usedModel = modelName, errorLabel = "Lỗi kết nối AI")
         } finally {
             conn?.disconnect()
         }

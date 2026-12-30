@@ -24,7 +24,7 @@ object BlocklistUpdater {
     private const val FILE_NAME = "threat_domains.txt"
     private const val AD_FILE_NAME = "adblock_domains.txt"
     private const val MAX_DOMAINS = 250_000
-    private const val MAX_AD_DOMAINS = 150_000
+    private const val MAX_AD_DOMAINS = 250_000
 
     val AVAILABLE_FEEDS = listOf(
         ThreatFeed(
@@ -59,6 +59,12 @@ object BlocklistUpdater {
             name = "AdGuard DNS Filter",
             url = "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
             description = "Chặn quảng cáo web di động & in-app chuyên sâu"
+        ),
+        ThreatFeed(
+            id = "hagezi_light",
+            name = "HaGeZi Multi Light",
+            url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt",
+            description = "Chặn quảng cáo, OEM telemetry & scam di động"
         )
     )
 

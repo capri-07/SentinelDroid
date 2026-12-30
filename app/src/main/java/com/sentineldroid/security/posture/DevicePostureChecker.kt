@@ -38,8 +38,18 @@ object DevicePostureChecker {
         "/su/bin/su"
     )
 
+    private val trustedSystemPrefixes = listOf(
+        "com.android.",
+        "com.google.android.",
+        "com.coloros.",
+        "com.oplus.",
+        "com.heytap.",
+        "com.oppo."
+    )
+
     fun runChecks(context: Context): PostureReport {
         val checks = mutableListOf<PostureCheckItem>()
+        val cr = context.contentResolver
 
         // 1. Root indicator check
         val hasTestKeys = Build.TAGS?.contains("test-keys") == true
@@ -49,41 +59,47 @@ object DevicePostureChecker {
             PostureCheckItem(
                 title = "Trạng thái Root / Tamper",
                 status = if (rootDetected) "Phát hiện dấu hiệu" else "Bình thường",
-                detail = if (rootDetected) "Phát hiện binary su/Magisk hoặc test-keys." else "Không thấy dấu hiệu root cơ bản.",
+                detail = if (rootDetected) "Phát hiện binary su/Magisk hoặc bản ROM test-keys." else "Không thấy dấu hiệu chiếm quyền root.",
                 passed = !rootDetected,
                 penalty = 25
             )
         )
 
-        // 2. USB Debugging (ADB)
-        val adbEnabled = try {
-            Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
-        } catch (_: Exception) {
-            false
-        }
+        // 2. Active Third-Party Accessibility Services (Top Banking Trojan vector)
+        val activeAccApps = findThirdPartyComponents(
+            rawSetting = try { Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) } catch (_: Exception) { null },
+            ownPkg = context.packageName
+        )
         checks.add(
             PostureCheckItem(
-                title = "Gỡ lỗi USB (ADB)",
-                status = if (adbEnabled) "Đang bật" else "Đã tắt",
-                detail = if (adbEnabled) "Nên tắt khi không code để tránh bị điều khiển qua cáp." else "An toàn.",
-                passed = !adbEnabled,
-                penalty = 15
+                title = "Dịch vụ Trợ năng (Accessibility)",
+                status = if (activeAccApps.isEmpty()) "An toàn" else "${activeAccApps.size} app đang bật",
+                detail = if (activeAccApps.isEmpty()) {
+                    "Không có ứng dụng bên thứ ba nào giữ quyền điều khiển màn hình."
+                } else {
+                    "Kiểm tra kỹ quyền Trợ năng của: ${activeAccApps.take(3).joinToString(", ")}."
+                },
+                passed = activeAccApps.isEmpty(),
+                penalty = 20
             )
         )
 
-        // 3. Developer Options
-        val devEnabled = try {
-            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
-        } catch (_: Exception) {
-            false
-        }
+        // 3. Active Notification / OTP Listeners
+        val activeNotifApps = findThirdPartyComponents(
+            rawSetting = try { Settings.Secure.getString(cr, "enabled_notification_listeners") } catch (_: Exception) { null },
+            ownPkg = context.packageName
+        )
         checks.add(
             PostureCheckItem(
-                title = "Tùy chọn nhà phát triển",
-                status = if (devEnabled) "Đang bật" else "Đã tắt",
-                detail = if (devEnabled) "Đang mở quyền dev (giữ nếu mày đang dùng Termux/ADB)." else "Đã khóa.",
-                passed = !devEnabled,
-                penalty = 5
+                title = "Quyền đọc Thông báo / OTP",
+                status = if (activeNotifApps.isEmpty()) "Sạch" else "${activeNotifApps.size} app theo dõi",
+                detail = if (activeNotifApps.isEmpty()) {
+                    "Không có ứng dụng ngoài nào đang đọc thông báo nền."
+                } else {
+                    "Các app đọc được thông báo/OTP: ${activeNotifApps.take(3).joinToString(", ")}."
+                },
+                passed = activeNotifApps.isEmpty(),
+                penalty = 12
             )
         )
 
@@ -93,65 +109,116 @@ object DevicePostureChecker {
             PostureCheckItem(
                 title = "Chứng chỉ CA người dùng (MITM)",
                 status = if (userCaCount > 0) "$userCaCount chứng chỉ lạ" else "Sạch",
-                detail = if (userCaCount > 0) "Có chứng chỉ CA do người dùng cài — có thể bị soi HTTPS." else "Không phát hiện CA tự cài.",
+                detail = if (userCaCount > 0) "Có chứng chỉ CA tự cài, có nguy cơ bị giải mã lưu lượng HTTPS." else "Không phát hiện chứng chỉ CA lạ.",
                 passed = userCaCount == 0,
                 penalty = 25
             )
         )
 
-        // 5. Screen lock security
+        // 5. USB Debugging (ADB)
+        val adbEnabled = try {
+            Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) == 1
+        } catch (_: Exception) {
+            false
+        }
+        checks.add(
+            PostureCheckItem(
+                title = "Gỡ lỗi USB (ADB)",
+                status = if (adbEnabled) "Đang bật" else "Đã tắt",
+                detail = if (adbEnabled) "Nên tắt khi không lập trình để tránh bị điều khiển qua cáp/mạng." else "Đã khóa kết nối ADB.",
+                passed = !adbEnabled,
+                penalty = 12
+            )
+        )
+
+        // 6. Developer Options
+        val devEnabled = try {
+            Settings.Global.getInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        } catch (_: Exception) {
+            false
+        }
+        checks.add(
+            PostureCheckItem(
+                title = "Tùy chọn nhà phát triển",
+                status = if (devEnabled) "Đang bật" else "Đã tắt",
+                detail = if (devEnabled) "Đang mở chế độ nhà phát triển (giữ bật nếu bạn đang dùng Termux/ADB)." else "Đã khóa an toàn.",
+                passed = !devEnabled,
+                penalty = 5
+            )
+        )
+
+        // 7. Screen lock security
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val isSecureLock = km?.isDeviceSecure == true
         checks.add(
             PostureCheckItem(
-                title = "Khóa màn hình thiết bị",
+                title = "Khóa màn hình sinh trắc / PIN",
                 status = if (isSecureLock) "Đã bật" else "Chưa đặt",
-                detail = if (isSecureLock) "Có PIN/mẫu hình/vân tay bảo vệ." else "Đặt khóa màn hình ngay để bảo vệ dữ liệu.",
+                detail = if (isSecureLock) "Thiết bị được bảo vệ bằng mã PIN, mật khẩu hoặc vân tay." else "Cần đặt khóa màn hình ngay để bảo vệ dữ liệu.",
                 passed = isSecureLock,
                 penalty = 15
             )
         )
 
-        // 6. Security patch recency
+        // 8. Security patch recency
         val patchStr = Build.VERSION.SECURITY_PATCH
         val patchAgeDays = daysSincePatch(patchStr)
-        val patchOk = patchAgeDays in 0..120
+        val patchOk = patchAgeDays in 0..150
         checks.add(
             PostureCheckItem(
                 title = "Bản vá bảo mật Android",
                 status = patchStr,
-                detail = if (patchOk) "Còn tương đối mới ($patchAgeDays ngày)." else "Đã cũ ($patchAgeDays ngày) — cân nhắc kiểm tra cập nhật.",
+                detail = if (patchOk) "Còn mới ($patchAgeDays ngày)." else "Đã $patchAgeDays ngày chưa cập nhật bản vá hệ điều hành.",
                 passed = patchOk,
-                penalty = 10
+                penalty = 8
             )
         )
 
-        // 7. Verified Boot & SELinux property
+        // 9. Verified Boot
         val vbState = getSystemProp("ro.boot.verifiedbootstate")
         val vbOk = vbState.isEmpty() || vbState == "green"
         checks.add(
             PostureCheckItem(
-                title = "Verified Boot",
-                status = if (vbState.isEmpty()) "Không đọc được" else vbState,
-                detail = if (vbOk) "Chuỗi khởi động hợp lệ." else "Bootloader có thể đã mở khóa ($vbState).",
+                title = "Chuỗi khởi động Verified Boot",
+                status = if (vbState.isEmpty()) "Mặc định" else vbState,
+                detail = if (vbOk) "Toàn vẹn phân vùng khởi động hợp lệ." else "Bootloader có dấu hiệu đã mở khóa ($vbState).",
                 passed = vbOk,
                 penalty = 15
             )
         )
 
-        // 8. Active network transport
+        // 10. System Private DNS (DoT)
+        val privateDnsMode = try { Settings.Global.getString(cr, "private_dns_mode") ?: "" } catch (_: Exception) { "" }
+        val privateDnsHost = try { Settings.Global.getString(cr, "private_dns_specifier") ?: "" } catch (_: Exception) { "" }
+        val dnsStatus = when (privateDnsMode) {
+            "hostname" -> if (privateDnsHost.isNotBlank()) "DoT: $privateDnsHost" else "DoT đang bật"
+            "opportunistic" -> "Tự động"
+            "off" -> "Tắt (dùng VPN DoH)"
+            else -> "Mặc định OS"
+        }
+        checks.add(
+            PostureCheckItem(
+                title = "DNS Riêng tư hệ thống",
+                status = dnsStatus,
+                detail = "Kết hợp tốt với tường lửa DoH RFC 8484 của SentinelDroid.",
+                passed = true,
+                penalty = 0
+            )
+        )
+
+        // 11. Active network transport
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
         val transport = when {
-            caps == null -> "Offline"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "Đang qua VPN / Firewall"
+            caps == null -> "Ngoại tuyến"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "Qua VPN / Liquid Shield"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Dữ liệu di động"
             else -> "Mạng khác"
         }
         checks.add(
             PostureCheckItem(
-                title = "Kết nối mạng hiện tại",
+                title = "Giao diện mạng đang hoạt động",
                 status = transport,
                 detail = "Thiết bị: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}).",
                 passed = true,
@@ -162,6 +229,16 @@ object DevicePostureChecker {
         val totalPenalty = checks.filter { !it.passed }.sumOf { it.penalty }
         val score = (100 - totalPenalty).coerceIn(0, 100)
         return PostureReport(score = score, checks = checks, userCaCount = userCaCount)
+    }
+
+    private fun findThirdPartyComponents(rawSetting: String?, ownPkg: String): List<String> {
+        if (rawSetting.isNullOrBlank()) return emptyList()
+        return rawSetting.split(':')
+            .mapNotNull { comp -> comp.substringBefore('/').trim().takeIf { it.isNotEmpty() } }
+            .distinct()
+            .filter { pkg ->
+                pkg != ownPkg && trustedSystemPrefixes.none { prefix -> pkg.startsWith(prefix) }
+            }
     }
 
     private fun countUserCaCertificates(): Int {

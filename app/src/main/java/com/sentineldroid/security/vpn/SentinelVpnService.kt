@@ -26,6 +26,7 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicLong
 
 class SentinelVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -34,35 +35,83 @@ class SentinelVpnService : VpnService() {
     private var loopJob: Job? = null
     private lateinit var prefs: SentinelPrefs
     private lateinit var rawPrefs: SharedPreferences
+    private val lastNotifUpdateMs = AtomicLong(0L)
 
     @Volatile
     private var cachedCustomBlocked: Set<String> = emptySet()
 
     @Volatile
+    private var cachedCustomAllowed: Set<String> = emptySet()
+
+    @Volatile
     private var cachedAdBlockEnabled: Boolean = true
 
+    @Volatile
+    private var cachedStrictAdBlock: Boolean = false
+
+    @Volatile
+    private var cachedZeroIpResponse: Boolean = true
+
+    @Volatile
+    private var cachedCnameUnmasking: Boolean = true
+
+    @Volatile
+    private var cachedRebindProtection: Boolean = true
+
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == SentinelPrefs.KEY_CUSTOM_BLOCKS) {
-            cachedCustomBlocked = prefs.getCustomBlockedDomains()
+        when (key) {
+            null -> {
+                reloadCachedPrefs()
+                DnsCache.clear()
+                DoHResolver.resetBreaker()
+            }
+            SentinelPrefs.KEY_CUSTOM_BLOCKS,
+            SentinelPrefs.KEY_CUSTOM_ALLOWS -> {
+                cachedCustomBlocked = prefs.getCustomBlockedDomains()
+                cachedCustomAllowed = prefs.getCustomAllowedDomains()
+                DnsCache.clear()
+            }
+            SentinelPrefs.KEY_ADBLOCK_ENABLED,
+            SentinelPrefs.KEY_STRICT_ADBLOCK,
+            SentinelPrefs.KEY_ZERO_IP_RESPONSE,
+            SentinelPrefs.KEY_CNAME_UNMASKING,
+            SentinelPrefs.KEY_DNS_REBIND_PROTECTION -> {
+                reloadCachedPrefs()
+                DnsCache.clear()
+                refreshForegroundNotification(force = true)
+            }
+            SentinelPrefs.KEY_UPSTREAM_DNS,
+            SentinelPrefs.KEY_CUSTOM_DOH_URL,
+            SentinelPrefs.KEY_DOH_ENABLED -> {
+                DoHResolver.resetBreaker()
+                DnsCache.clear()
+                FirewallState.setRunning(
+                    running = FirewallState.state.value.isRunning,
+                    upstreamDns = prefs.upstreamDns,
+                    ipv6Active = prefs.ipv6VpnEnabled
+                )
+                refreshForegroundNotification(force = true)
+            }
         }
-        if (key == null || key == SentinelPrefs.KEY_ADBLOCK_ENABLED) {
-            cachedAdBlockEnabled = prefs.adBlockEnabled
-            DnsCache.clear()
-        }
-        if (key == "upstream_dns" || key == "doh_enabled") {
-            DoHResolver.resetBreaker()
-        }
+    }
+
+    private fun reloadCachedPrefs() {
+        cachedCustomBlocked = prefs.getCustomBlockedDomains()
+        cachedCustomAllowed = prefs.getCustomAllowedDomains()
+        cachedAdBlockEnabled = prefs.adBlockEnabled
+        cachedStrictAdBlock = prefs.strictAdBlock
+        cachedZeroIpResponse = prefs.zeroIpBlockResponse
+        cachedCnameUnmasking = prefs.cnameUnmasking
+        cachedRebindProtection = prefs.dnsRebindProtection
     }
 
     override fun onCreate() {
         super.onCreate()
         prefs = SentinelPrefs(this)
         rawPrefs = getSharedPreferences("sentinel_prefs", MODE_PRIVATE)
-        cachedCustomBlocked = prefs.getCustomBlockedDomains()
-        cachedAdBlockEnabled = prefs.adBlockEnabled
+        reloadCachedPrefs()
         rawPrefs.registerOnSharedPreferenceChangeListener(prefListener)
         createNotificationChannel()
-        // Ensure cached live threat & adblock feeds are loaded even if service starts standalone
         scope.launch {
             if (ThreatBlocklist.externalDomainCount() == 0) {
                 BlocklistUpdater.loadCachedDomains(applicationContext)
@@ -80,44 +129,87 @@ class SentinelVpnService : VpnService() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_RELOAD -> {
+                startForeground(NOTIFICATION_ID, buildNotification(buildStatusSummary()))
+                stopVpn()
+                startVpn()
+                return START_STICKY
+            }
             else -> {
-                val adSuffix = if (prefs.adBlockEnabled) " + AdBlock" else ""
-                val modeText = if (prefs.dohEnabled) {
-                    "Đang bảo vệ DNS (DoH$adSuffix)"
-                } else {
-                    "Đang bảo vệ DNS (UDP$adSuffix)"
-                }
-                startForeground(NOTIFICATION_ID, buildNotification(modeText))
+                startForeground(NOTIFICATION_ID, buildNotification(buildStatusSummary()))
                 startVpn()
                 return START_STICKY
             }
         }
     }
 
+    private fun buildStatusSummary(): String {
+        val proto = if (prefs.dohEnabled) "DoH" else "UDP"
+        val adSuffix = if (prefs.adBlockEnabled) " + AdBlock" else ""
+        val v6Suffix = if (prefs.ipv6VpnEnabled) " • IPv4/v6" else ""
+        val st = FirewallState.state.value
+        val counts = if (st.totalQueries > 0L) " • Chặn ${st.blockedQueries}/${st.totalQueries}" else ""
+        return "Bảo vệ DNS ($proto$adSuffix$v6Suffix)$counts"
+    }
+
+    private fun refreshForegroundNotification(force: Boolean = false) {
+        if (!FirewallState.state.value.isRunning) return
+        val now = System.currentTimeMillis()
+        val prev = lastNotifUpdateMs.get()
+        if (!force && now - prev < 12_000L) return
+        if (force || lastNotifUpdateMs.compareAndSet(prev, now)) {
+            if (force) lastNotifUpdateMs.set(now)
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.notify(NOTIFICATION_ID, buildNotification(buildStatusSummary()))
+        }
+    }
+
     private fun startVpn() {
         if (loopJob?.isActive == true) return
         val upstreamDns = prefs.upstreamDns
+        val useIpv6 = prefs.ipv6VpnEnabled
 
         val builder = Builder()
-            .setSession("SentinelDroid Firewall")
+            .setSession("SentinelDroid Firewall v11")
             .setMtu(1500)
             .addAddress(VPN_ADDRESS, 32)
             .addDnsServer(VPN_DNS_SERVER)
             .addRoute(VPN_DNS_SERVER, 32)
 
+        if (useIpv6) {
+            try {
+                builder
+                    .addAddress(VPN_IPV6_ADDRESS, 128)
+                    .addDnsServer(VPN_IPV6_DNS_SERVER)
+                    .addRoute(VPN_IPV6_DNS_SERVER, 128)
+            } catch (_: Exception) {
+            }
+        }
+
+        // Always exclude SentinelDroid itself so DoH/UDP upstream & feed downloads never loop
         try {
             builder.addDisallowedApplication(packageName)
         } catch (_: Exception) {
         }
 
+        // Per-app split-tunneling bypasses configured by the user
+        for (bypassPkg in prefs.getVpnBypassPackages()) {
+            if (bypassPkg != packageName) {
+                try {
+                    builder.addDisallowedApplication(bypassPkg)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         vpnInterface = builder.establish()
         if (vpnInterface == null) {
-            FirewallState.setRunning(false, upstreamDns)
+            FirewallState.setRunning(false, upstreamDns, useIpv6)
             stopSelf()
             return
         }
 
-        FirewallState.setRunning(true, upstreamDns)
+        FirewallState.setRunning(true, upstreamDns, useIpv6)
 
         val pfd = vpnInterface ?: return
         loopJob = scope.launch {
@@ -131,11 +223,14 @@ class SentinelVpnService : VpnService() {
                     val length = input.read(buffer)
                     if (length <= 0) continue
 
-                    val parsed = PacketUtils.parseIpv4UdpDns(buffer, length) ?: continue
+                    val parsed = PacketUtils.parseDnsPacket(buffer, length) ?: continue
+                    val qLabel = PacketUtils.qtypeLabel(parsed.qtype)
                     val match = ThreatBlocklist.check(
                         domain = parsed.domain,
                         customBlocked = cachedCustomBlocked,
-                        adBlockEnabled = cachedAdBlockEnabled
+                        customAllowed = cachedCustomAllowed,
+                        adBlockEnabled = cachedAdBlockEnabled,
+                        strictAdBlock = cachedStrictAdBlock
                     )
 
                     if (match.blocked) {
@@ -143,27 +238,31 @@ class SentinelVpnService : VpnService() {
                             domain = parsed.domain,
                             blocked = true,
                             reason = match.reason,
-                            category = match.category
+                            category = match.category,
+                            qtype = qLabel
                         )
-                        val nxResp = PacketUtils.buildNxDomainResponse(parsed.dnsPayload)
-                        val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, nxResp)
+                        val blockedDns = buildBlockedPayload(parsed, match.category)
+                        val replyPacket = PacketUtils.buildUdpReplyPacket(parsed, blockedDns)
                         synchronized(writeLock) {
                             output.write(replyPacket)
                             output.flush()
                         }
+                        refreshForegroundNotification(force = false)
                     } else {
                         val currentUpstream = prefs.upstreamDns
                         val useDoh = prefs.dohEnabled
-                        val upstreamId = if (useDoh) "doh:$currentUpstream" else "udp:$currentUpstream"
+                        val dohEndpoint = prefs.activeDohEndpoint()
+                        val upstreamId = if (useDoh) "doh:$dohEndpoint" else "udp:$currentUpstream"
                         val cacheKey = DnsCache.buildKey(parsed.domain, parsed.dnsPayload, upstreamId)
                         val cachedResponse = DnsCache.get(cacheKey, parsed.dnsPayload)
                         if (cachedResponse != null) {
                             FirewallState.recordQuery(
                                 domain = parsed.domain,
                                 blocked = false,
-                                reason = "${match.reason} [CACHE]"
+                                reason = "${match.reason} [CACHE]",
+                                qtype = qLabel
                             )
-                            val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, cachedResponse)
+                            val replyPacket = PacketUtils.buildUdpReplyPacket(parsed, cachedResponse)
                             synchronized(writeLock) {
                                 output.write(replyPacket)
                                 output.flush()
@@ -171,17 +270,16 @@ class SentinelVpnService : VpnService() {
                             continue
                         }
 
-                        // Bound in-flight upstream lookups so DNS bursts cannot exhaust threads/battery
                         if (!upstreamLimiter.tryAcquire()) {
                             FirewallState.recordQuery(
                                 domain = parsed.domain,
                                 blocked = false,
-                                reason = "${match.reason} [THROTTLED]"
+                                reason = "${match.reason} [THROTTLED]",
+                                qtype = qLabel
                             )
                             continue
                         }
 
-                        val dohEndpoint = SentinelPrefs.dohEndpointFor(currentUpstream)
                         launch(Dispatchers.IO) {
                             try {
                                 var response: ByteArray?
@@ -203,18 +301,52 @@ class SentinelVpnService : VpnService() {
                                     response = forwardDnsQuery(parsed.dnsPayload, currentUpstream)
                                 }
 
+                                if (response == null) {
+                                    val stale = DnsCache.getStale(cacheKey, parsed.dnsPayload)
+                                    if (stale != null) {
+                                        response = stale
+                                        protocolLabel = "STALE-CACHE"
+                                    }
+                                }
+
+                                // Post-resolution inspection: DNS Rebinding & CNAME Cloaking
                                 if (response != null) {
-                                    DnsCache.put(cacheKey, response)
+                                    val postBlock = inspectResolvedAnswer(parsed.domain, response)
+                                    if (postBlock != null) {
+                                        FirewallState.recordQuery(
+                                            domain = parsed.domain,
+                                            blocked = true,
+                                            reason = postBlock.reason,
+                                            category = postBlock.category,
+                                            qtype = qLabel
+                                        )
+                                        val blockedPayload = buildBlockedPayload(parsed, postBlock.category)
+                                        val replyPacket = PacketUtils.buildUdpReplyPacket(parsed, blockedPayload)
+                                        try {
+                                            synchronized(writeLock) {
+                                                output.write(replyPacket)
+                                                output.flush()
+                                            }
+                                        } catch (_: Exception) {
+                                        }
+                                        refreshForegroundNotification(force = false)
+                                        return@launch
+                                    }
+
+                                    if (protocolLabel != "STALE-CACHE") {
+                                        DnsCache.put(cacheKey, response)
+                                    }
                                 }
 
                                 FirewallState.recordQuery(
                                     domain = parsed.domain,
                                     blocked = false,
-                                    reason = "${match.reason} [$protocolLabel]"
+                                    reason = "${match.reason} [$protocolLabel]",
+                                    qtype = qLabel
                                 )
 
                                 if (response != null) {
-                                    val replyPacket = PacketUtils.buildIpv4UdpPacket(parsed, response)
+                                    val replyPacket = PacketUtils.buildUdpReplyPacket(parsed, response)
                                     try {
                                         synchronized(writeLock) {
                                             output.write(replyPacket)
@@ -232,11 +364,44 @@ class SentinelVpnService : VpnService() {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Normal shutdown when TUN fd closes
             } finally {
-                FirewallState.setRunning(false, prefs.upstreamDns)
+                FirewallState.setRunning(false, prefs.upstreamDns, prefs.ipv6VpnEnabled)
             }
         }
+    }
+
+    private fun buildBlockedPayload(parsed: ParsedDnsPacket, category: BlockCategory): ByteArray {
+        return if (cachedZeroIpResponse && category == BlockCategory.AD) {
+            PacketUtils.buildZeroIpResponse(parsed.dnsPayload, parsed.qtype)
+        } else if (cachedZeroIpResponse && (parsed.qtype == 1 || parsed.qtype == 28)) {
+            PacketUtils.buildZeroIpResponse(parsed.dnsPayload, parsed.qtype)
+        } else {
+            PacketUtils.buildNxDomainResponse(parsed.dnsPayload)
+        }
+    }
+
+    private fun inspectResolvedAnswer(queriedDomain: String, responseBytes: ByteArray): BlockMatch? {
+        if (!cachedCnameUnmasking && !cachedRebindProtection) return null
+        if (ThreatBlocklist.isExplicitlyAllowed(queriedDomain, cachedCustomAllowed) != null) return null
+
+        val meta = PacketUtils.extractAnswerMetadata(responseBytes)
+        if (cachedRebindProtection && meta.hasPrivateOrLoopbackIp && !ThreatBlocklist.isLocalLanDomain(queriedDomain)) {
+            return BlockMatch(
+                blocked = true,
+                reason = "Chặn DNS Rebinding (trỏ về IP nội bộ)",
+                category = BlockCategory.THREAT
+            )
+        }
+        if (cachedCnameUnmasking && meta.cnameTargets.isNotEmpty()) {
+            return ThreatBlocklist.checkCnameChain(
+                cnameTargets = meta.cnameTargets,
+                customBlocked = cachedCustomBlocked,
+                customAllowed = cachedCustomAllowed,
+                adBlockEnabled = cachedAdBlockEnabled,
+                strictAdBlock = cachedStrictAdBlock
+            )
+        }
+        return null
     }
 
     private fun forwardDnsQuery(query: ByteArray, upstreamIp: String): ByteArray? {
@@ -269,7 +434,7 @@ class SentinelVpnService : VpnService() {
         }
         vpnInterface = null
         DnsCache.clear()
-        FirewallState.setRunning(false, prefs.upstreamDns)
+        FirewallState.setRunning(false, prefs.upstreamDns, prefs.ipv6VpnEnabled)
     }
 
     override fun onDestroy() {
@@ -289,7 +454,7 @@ class SentinelVpnService : VpnService() {
                 getString(R.string.vpn_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             )
-            channel.description = "Hiển thị trạng thái lọc DNS cục bộ"
+            channel.description = "Hiển thị trạng thái lọc DNS/DoH cục bộ"
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
         }
@@ -315,10 +480,11 @@ class SentinelVpnService : VpnService() {
             Notification.Builder(this)
         }
         return builder
-            .setContentTitle("SentinelDroid Firewall")
+            .setContentTitle("SentinelDroid Liquid Shield")
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_sentinel_shield)
             .setContentIntent(openIntent)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .addAction(
                 Notification.Action.Builder(null, "Dừng", stopIntent).build()
@@ -329,10 +495,13 @@ class SentinelVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.sentineldroid.security.VPN_START"
         const val ACTION_STOP = "com.sentineldroid.security.VPN_STOP"
+        const val ACTION_RELOAD = "com.sentineldroid.security.VPN_RELOAD"
         private const val CHANNEL_ID = "sentinel_vpn_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val MAX_CONCURRENT_LOOKUPS = 24
+        private const val MAX_CONCURRENT_LOOKUPS = 32
         private const val VPN_ADDRESS = "10.215.173.1"
         private const val VPN_DNS_SERVER = "10.215.173.2"
+        private const val VPN_IPV6_ADDRESS = "fd00:53:1::1"
+        private const val VPN_IPV6_DNS_SERVER = "fd00:53:1::2"
     }
 }

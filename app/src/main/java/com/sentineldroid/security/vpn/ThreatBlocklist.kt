@@ -34,7 +34,6 @@ object ThreatBlocklist {
 
     fun externalAdDomainCount(): Int = externalAdDomains.size
 
-    // Malware / cryptominer domains always blocked regardless of AdBlock toggle
     private val exactBlockedDomains = setOf(
         "coinhive.com",
         "coin-hive.com",
@@ -43,27 +42,34 @@ object ThreatBlocklist {
         "authedmine.com",
         "webminepool.com",
         "minero.cc",
-        "2giga.link"
+        "2giga.link",
+        "crypto-loot.com",
+        "miner.pr0gramm.com"
     )
 
-    // Canary domain that signals browsers (e.g. Firefox) to fall back to OS/VPN DNS instead of bypassing with built-in DoH
     private val browserDohCanaryDomains = setOf(
-        "use-application-dns.net"
+        "use-application-dns.net",
+        "_dns.resolver.arpa"
     )
 
-    // Built-in ad/tracker domains toggled by adBlockEnabled (includes global + VN web ad networks)
+    // Built-in global, mobile SDK, OEM (OPPO/ColorOS/Realme/Xiaomi) & VN web ad networks
     private val builtInAdDomains = setOf(
         "doubleclick.net",
         "googlesyndication.com",
         "googleadservices.com",
         "adservice.google.com",
+        "pagead2.googlesyndication.com",
+        "tpc.googlesyndication.com",
         "app-measurement.com",
         "events.data.microsoft.com",
         "telemetry.sdk.inmobi.com",
+        "inmobi.com",
         "ads.mopub.com",
         "analytics.tiktok.com",
         "ads.tiktok.com",
+        "ads-sg.tiktok.com",
         "log-va.tiktokv.com",
+        "pangle.io",
         "ads.facebook.com",
         "an.facebook.com",
         "unityads.unity3d.com",
@@ -71,22 +77,63 @@ object ThreatBlocklist {
         "tapjoy.com",
         "ironsrc.com",
         "applovin.com",
+        "applvn.com",
         "vungle.com",
+        "chartboost.com",
+        "adcolony.com",
+        "rayjump.com",
+        "mintegral.com",
+        "startappservice.com",
         "adsterra.com",
         "propellerads.com",
         "popads.net",
         "popcash.net",
         "exoclick.com",
+        "trafficjunky.net",
+        "juicyads.com",
         "mgid.com",
         "media.net",
         "smartadserver.com",
         "quantserve.com",
         "admicro.vn",
+        "vcmedia.vn",
         "adtima.vn",
+        "adtimaserver.vn",
         "eclick.vn",
         "yomedia.vn",
         "ants.vn",
-        "blueserving.com"
+        "novanet.vn",
+        "ambientplatform.vn",
+        "blueserving.com",
+        "adsfs.oppomobile.com",
+        "adx.ads.oppomobile.com",
+        "ck.ads.oppomobile.com",
+        "data.ads.oppomobile.com",
+        "bdapi-ads.realmemobile.com",
+        "ad.xiaomi.com",
+        "sdkconfig.ad.xiaomi.com"
+    )
+
+    // Extra aggressive OEM telemetry, session replay & social ad trackers (active when strictAdBlock = true)
+    private val strictTrackerDomains = setOf(
+        "iot-logser.realme.com",
+        "tracking.miui.com",
+        "data.mistat.xiaomi.com",
+        "tr.snapchat.com",
+        "ads-api.twitter.com",
+        "analytics.twitter.com",
+        "ads.linkedin.com",
+        "bat.bing.com",
+        "clarity.ms",
+        "hotjar.com",
+        "mouseflow.com",
+        "fullstory.com",
+        "luckyorange.com",
+        "mixpanel.com",
+        "amplitude.com",
+        "clevertap-prod.com",
+        "braze.com",
+        "onesignal.com"
     )
 
     private val adSuffixes = listOf(
@@ -96,17 +143,23 @@ object ThreatBlocklist {
         ".rubiconproject.com",
         ".pubmatic.com",
         ".criteo.com",
+        ".criteo.net",
         ".taboola.com",
         ".outbrain.com",
         ".scorecardresearch.com",
         ".moatads.com",
         ".appsflyer.com",
+        ".appsflyersdk.com",
         ".adjust.com",
         ".branch.io",
-        ".flurry.com"
+        ".flurry.com",
+        ".adsrvr.org",
+        ".openx.net",
+        ".casalemedia.com",
+        ".amazon-adsystem.com",
+        ".ads.oppomobile.com"
     )
 
-    // Safe CDN / cloud infrastructure suffixes skipped by DGA / tunneling heuristics
     private val infraAllowSuffixes = listOf(
         ".cloudfront.net",
         ".akamaiedge.net",
@@ -122,23 +175,62 @@ object ThreatBlocklist {
         ".cloudflare.net",
         ".fastly.net",
         ".github.io",
-        ".githubusercontent.com"
+        ".githubusercontent.com",
+        ".apple-dns.net",
+        ".icloud.com"
+    )
+
+    private val localLanSuffixes = listOf(
+        ".local",
+        ".lan",
+        ".home.arpa",
+        ".internal",
+        ".localhost",
+        ".localdomain"
     )
 
     private val heuristicPatterns = listOf(
         Regex("(^|[.-])(coinhive|cryptominer|xmrig|malware|phish|keylog|stealer|ransom)([.-]|$)"),
-        Regex("(^|[.-])(c2-server|botnet|trojan|spyware)([.-]|$)")
+        Regex("(^|[.-])(c2-server|botnet|trojan|spyware|drainer)([.-]|$)")
     )
 
-    private val suspiciousTlds = setOf(".zip", ".mov", ".top", ".gq", ".tk", ".ml", ".cf", ".xyz", ".click")
-    private val lureKeywords = listOf("login", "verify", "bank", "secure", "wallet", "update", "account", "otp", "paypal", "google")
+    private val suspiciousTlds = setOf(".zip", ".mov", ".top", ".gq", ".tk", ".ml", ".cf", ".xyz", ".click", ".icu", ".buzz")
+    private val lureKeywords = listOf("login", "verify", "bank", "secure", "wallet", "update", "account", "otp", "paypal", "google", "vietcombank", "mbbank", "techcombank")
     private val vowels = setOf('a', 'e', 'i', 'o', 'u')
 
-    fun check(domain: String, customBlocked: Set<String>, adBlockEnabled: Boolean = true): BlockMatch {
+    fun isLocalLanDomain(domain: String): Boolean {
+        val d = domain.lowercase().trimEnd('.')
+        return d == "localhost" || localLanSuffixes.any { d.endsWith(it) }
+    }
+
+    fun isExplicitlyAllowed(domain: String, customAllowed: Set<String>): String? {
+        if (customAllowed.isEmpty()) return null
+        val d = domain.lowercase().trimEnd('.')
+        for (allow in customAllowed) {
+            if (d == allow || d.endsWith(".$allow")) {
+                return allow
+            }
+        }
+        return null
+    }
+
+    fun check(
+        domain: String,
+        customBlocked: Set<String>,
+        customAllowed: Set<String> = emptySet(),
+        adBlockEnabled: Boolean = true,
+        strictAdBlock: Boolean = false
+    ): BlockMatch {
         val d = domain.lowercase().trimEnd('.')
         if (d.isEmpty()) return BlockMatch(false, "OK", BlockCategory.NONE)
 
-        // 1. User custom rules
+        // 0. User Whitelist / Allowlist always wins
+        val allowRule = isExplicitlyAllowed(d, customAllowed)
+        if (allowRule != null) {
+            return BlockMatch(false, "Whitelist ($allowRule)", BlockCategory.NONE)
+        }
+
+        // 1. User custom blacklist rules
         for (rule in customBlocked) {
             if (d == rule || d.endsWith(".$rule")) {
                 return BlockMatch(true, "Luật tự chặn ($rule)", BlockCategory.CUSTOM)
@@ -152,11 +244,12 @@ object ThreatBlocklist {
         }
 
         // 3. Built-in malware / cryptominer list
-        if (d in exactBlockedDomains) {
-            return BlockMatch(true, "Blocklist mã độc", BlockCategory.THREAT)
+        val exactHit = matchDomainSet(d, exactBlockedDomains)
+        if (exactHit != null) {
+            return BlockMatch(true, "Blocklist mã độc ($exactHit)", BlockCategory.THREAT)
         }
 
-        // 4. Web AdBlock & tracker layer (independently toggleable)
+        // 4. Web AdBlock, OEM telemetry & tracker layer
         if (adBlockEnabled) {
             if (d in browserDohCanaryDomains) {
                 return BlockMatch(true, "Chống browser né VPN (DoH canary)", BlockCategory.THREAT)
@@ -169,7 +262,14 @@ object ThreatBlocklist {
 
             val builtInAdHit = matchDomainSet(d, builtInAdDomains)
             if (builtInAdHit != null) {
-                return BlockMatch(true, "Quảng cáo / tracker ($builtInAdHit)", BlockCategory.AD)
+                return BlockMatch(true, "Quảng cáo / OEM ($builtInAdHit)", BlockCategory.AD)
+            }
+
+            if (strictAdBlock) {
+                val strictHit = matchDomainSet(d, strictTrackerDomains)
+                if (strictHit != null) {
+                    return BlockMatch(true, "Tracker chuyên sâu ($strictHit)", BlockCategory.AD)
+                }
             }
 
             for (suffix in adSuffixes) {
@@ -197,7 +297,7 @@ object ThreatBlocklist {
             return BlockMatch(true, "Nghi vấn giả mạo Punycode (IDN)", BlockCategory.THREAT)
         }
 
-        // 8. DNS tunneling & DGA (skip known major CDN/cloud suffixes to minimize false positives)
+        // 8. DNS tunneling & DGA
         val isKnownInfra = infraAllowSuffixes.any { d.endsWith(it) }
         if (!isKnownInfra) {
             val labels = d.split('.')
@@ -217,6 +317,35 @@ object ThreatBlocklist {
         return BlockMatch(false, "Cho phép", BlockCategory.NONE)
     }
 
+    /**
+     * Checks unmasked CNAME targets in DNS answers against Threat & AdBlock lists.
+     */
+    fun checkCnameChain(
+        cnameTargets: List<String>,
+        customBlocked: Set<String>,
+        customAllowed: Set<String>,
+        adBlockEnabled: Boolean,
+        strictAdBlock: Boolean
+    ): BlockMatch? {
+        for (target in cnameTargets) {
+            val res = check(
+                domain = target,
+                customBlocked = customBlocked,
+                customAllowed = customAllowed,
+                adBlockEnabled = adBlockEnabled,
+                strictAdBlock = strictAdBlock
+            )
+            if (res.blocked) {
+                return BlockMatch(
+                    blocked = true,
+                    reason = "CNAME ẩn -> $target",
+                    category = res.category
+                )
+            }
+        }
+        return null
+    }
+
     private fun matchDomainSet(domain: String, set: Set<String>): String? {
         if (set.isEmpty()) return null
         var candidate = domain
@@ -229,10 +358,6 @@ object ThreatBlocklist {
         return null
     }
 
-    /**
-     * Detects Domain Generation Algorithm (DGA) style labels using length,
-     * Shannon entropy, vowel scarcity, and digit density.
-     */
     internal fun isLikelyDgaLabel(label: String): Boolean {
         if (label.length < 16 || label.length > 63) return false
         val alnum = label.filter { it.isLetterOrDigit() }

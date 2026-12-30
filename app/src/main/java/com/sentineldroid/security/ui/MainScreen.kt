@@ -11,9 +11,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -25,7 +25,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,14 +32,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +50,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -61,17 +63,22 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,7 +96,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -106,11 +112,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -120,13 +126,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentineldroid.security.BuildConfig
-import com.sentineldroid.security.updater.AppUpdater
-import com.sentineldroid.security.updater.UpdateInfo
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.sentineldroid.security.ai.AgentAction
 import com.sentineldroid.security.ai.AgentActionType
 import com.sentineldroid.security.ai.AgentReport
@@ -138,15 +140,19 @@ import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.FileScanResult
 import com.sentineldroid.security.scanner.RiskLevel
 import com.sentineldroid.security.scanner.SignatureDbStats
-import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
-import com.sentineldroid.security.ui.theme.SentinelBootSplash
 import com.sentineldroid.security.ui.theme.LaserScanOverlay
+import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
+import com.sentineldroid.security.ui.theme.LiquidGlassCard
+import com.sentineldroid.security.ui.theme.LiquidGlassPill
 import com.sentineldroid.security.ui.theme.PulseStatusDot
-import com.sentineldroid.security.ui.theme.glassShimmer
-import com.sentineldroid.security.ui.theme.liquidGlassSurface
+import com.sentineldroid.security.ui.theme.SecurityRingGauge
+import com.sentineldroid.security.ui.theme.SentinelBootSplash
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sentineldroid.security.ui.theme.glassShimmer
+import com.sentineldroid.security.ui.theme.liquidGlassSurface
+import com.sentineldroid.security.updater.AppUpdater
+import com.sentineldroid.security.updater.UpdateInfo
 import com.sentineldroid.security.vpn.BlockCategory
 import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DnsLogEntry
@@ -154,8 +160,12 @@ import com.sentineldroid.security.vpn.DoHResolver
 import com.sentineldroid.security.vpn.DohStats
 import com.sentineldroid.security.vpn.FirewallState
 import com.sentineldroid.security.vpn.FirewallUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 @Composable
 fun MainScreen(
@@ -164,6 +174,8 @@ fun MainScreen(
     postureReport: PostureReport,
     auditedApps: List<AuditedApp>,
     isAuditingApps: Boolean,
+    auditSystemApps: Boolean,
+    onToggleAuditSystemApps: (Boolean) -> Unit,
     fileScanResult: FileScanResult?,
     isScanningFile: Boolean,
     isCheckingVt: Boolean,
@@ -173,15 +185,31 @@ fun MainScreen(
     isUpdatingFeeds: Boolean,
     feedStatusMsg: String?,
     dohEnabled: Boolean,
+    dnsRebindProtection: Boolean,
+    cnameUnmasking: Boolean,
     adBlockEnabled: Boolean,
+    strictAdBlock: Boolean,
+    zeroIpBlockResponse: Boolean,
+    ipv6VpnEnabled: Boolean,
+    autoStartOnBoot: Boolean,
     adBlockDomainCount: Int,
     autoUpdateFeeds: Boolean,
     autoUpdateWifiOnly: Boolean,
     isAutoUpdateScheduled: Boolean,
+    isTestingDoh: Boolean,
+    dohBenchmarkMsg: String?,
+    onBenchmarkDoh: () -> Unit,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
+    onReloadVpn: () -> Unit,
     onToggleDoh: (Boolean) -> Unit,
+    onToggleDnsRebind: (Boolean) -> Unit,
+    onToggleCnameUnmasking: (Boolean) -> Unit,
     onToggleAdBlock: (Boolean) -> Unit,
+    onToggleStrictAdBlock: (Boolean) -> Unit,
+    onToggleZeroIp: (Boolean) -> Unit,
+    onToggleIpv6Vpn: (Boolean) -> Unit,
+    onToggleAutoStartBoot: (Boolean) -> Unit,
     onToggleAutoUpdate: (Boolean) -> Unit,
     onToggleWifiOnly: (Boolean) -> Unit,
     onRefreshAll: () -> Unit,
@@ -189,15 +217,22 @@ fun MainScreen(
     agentReport: AgentReport?,
     agentSteps: List<AgentStep>,
     isAgentRunning: Boolean,
+    aiQaAnswer: Pair<String, String>?,
+    isAskingAi: Boolean,
+    onAskAiQuestion: (String) -> Unit,
     onRunAiAgent: (FileScanResult?) -> Unit,
-    onExecuteAgentAction: (AgentAction) -> Unit,
+    onExecuteAgentAction: (AgentAction, () -> Unit) -> Unit,
     dbStats: SignatureDbStats,
     iocRuleCount: Int,
     iocRulesUpdated: String,
     isUpdatingIoc: Boolean,
     iocStatusMsg: String?,
     onUpdateIocRules: () -> Unit,
+    isUpdatingBloom: Boolean,
+    bloomStatusMsg: String?,
+    onUpdateBloomDb: () -> Unit,
     onPickFile: () -> Unit,
+    onDeepScanInstalledApp: (String, () -> Unit) -> Unit,
     onCheckVirusTotal: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -225,222 +260,261 @@ fun MainScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    LiquidGlassBackdrop {
-    Scaffold(
-        containerColor = Color.Transparent,
-        bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = SentinelSpacing.md, vertical = SentinelSpacing.sm)
-                    .liquidGlassSurface(
-                        shape = RoundedCornerShape(28.dp),
-                        accentTint = SentinelColors.SignalEmerald,
-                        topAlpha = 0.16f,
-                        bottomAlpha = 0.06f,
-                        strongRim = true
-                    )
-            ) {
-                NavigationBar(
-                    containerColor = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    windowInsets = WindowInsets(0, 0, 0, 0)
-                ) {
-                    val tabs = listOf(
-                        Triple(0, "Tổng quan", Icons.Rounded.Shield),
-                        Triple(1, "Tường lửa", Icons.Rounded.Dns),
-                        Triple(2, "Ứng dụng", Icons.Rounded.Apps),
-                        Triple(3, "Quét file", Icons.Rounded.FileOpen),
-                        Triple(4, "Hệ thống", Icons.Rounded.Policy)
-                    )
-                    tabs.forEach { (idx, label, icon) ->
-                        val isSelected = selectedTab == idx
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.16f else 1.0f,
-                            animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
-                            label = "nav_icon_scale_$idx"
-                        )
-                        NavigationBarItem(
-                            selected = isSelected,
-                            onClick = { selectedTab = idx },
-                            icon = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = label,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = SentinelColors.SignalEmerald,
-                                selectedTextColor = SentinelColors.SignalEmerald,
-                                indicatorColor = SentinelColors.SignalEmerald.copy(alpha = 0.14f),
-                                unselectedIconColor = SentinelColors.TextSecondary,
-                                unselectedTextColor = SentinelColors.TextSecondary
+        LiquidGlassBackdrop(armed = firewallState.isRunning) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                bottomBar = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = SentinelSpacing.md, vertical = SentinelSpacing.sm)
+                            .liquidGlassSurface(
+                                shape = RoundedCornerShape(30.dp),
+                                accentTint = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalBlue,
+                                topAlpha = 0.20f,
+                                bottomAlpha = 0.07f,
+                                strongRim = true
                             )
-                        )
+                    ) {
+                        NavigationBar(
+                            containerColor = Color.Transparent,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0)
+                        ) {
+                            val tabs = listOf(
+                                Triple(0, "Tổng quan", Icons.Rounded.Shield),
+                                Triple(1, "Tường lửa", Icons.Rounded.Dns),
+                                Triple(2, "Ứng dụng", Icons.Rounded.Apps),
+                                Triple(3, "Quét file", Icons.Rounded.FileOpen),
+                                Triple(4, "Hệ thống", Icons.Rounded.Policy)
+                            )
+                            tabs.forEach { (idx, label, icon) ->
+                                val isSelected = selectedTab == idx
+                                val iconScale by animateFloatAsState(
+                                    targetValue = if (isSelected) 1.16f else 1.0f,
+                                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                                    label = "nav_icon_scale_$idx"
+                                )
+                                NavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { selectedTab = idx },
+                                    icon = {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = label,
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = SentinelColors.SignalEmerald,
+                                        selectedTextColor = SentinelColors.SignalEmerald,
+                                        indicatorColor = SentinelColors.SignalEmerald.copy(alpha = 0.16f),
+                                        unselectedIconColor = SentinelColors.TextSecondary,
+                                        unselectedTextColor = SentinelColors.TextSecondary
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(220)) +
+                                slideInVertically(animationSpec = tween(220)) { it / 24 }) togetherWith
+                                fadeOut(animationSpec = tween(140))
+                        },
+                        label = "tab_transition"
+                    ) { tab ->
+                        val handleAction: (AgentAction) -> Unit = { action ->
+                            when (action.type) {
+                                AgentActionType.OPEN_APPS_TAB -> selectedTab = 2
+                                AgentActionType.OPEN_SYSTEM_TAB -> selectedTab = 4
+                                else -> onExecuteAgentAction(action) { selectedTab = 3 }
+                            }
+                        }
+                        when (tab) {
+                            0 -> OverviewHeroScreen(
+                                firewallState = firewallState,
+                                dohEnabled = dohEnabled,
+                                adBlockEnabled = adBlockEnabled,
+                                ipv6VpnEnabled = ipv6VpnEnabled,
+                                adBlockDomainCount = adBlockDomainCount,
+                                postureReport = postureReport,
+                                auditedApps = auditedApps,
+                                feedDomainCount = feedDomainCount,
+                                agentReport = agentReport,
+                                agentSteps = agentSteps,
+                                isAgentRunning = isAgentRunning,
+                                aiQaAnswer = aiQaAnswer,
+                                isAskingAi = isAskingAi,
+                                onAskAiQuestion = onAskAiQuestion,
+                                onRunAiAgent = { onRunAiAgent(fileScanResult) },
+                                onExecuteAgentAction = handleAction,
+                                onToggleVpn = onToggleVpn,
+                                onRefreshAll = onRefreshAll,
+                                onNavigateTab = { selectedTab = it },
+                                onExportReport = {
+                                    val json = buildJsonReport(
+                                        firewallState,
+                                        dohStats,
+                                        dohEnabled,
+                                        adBlockEnabled,
+                                        adBlockDomainCount,
+                                        autoUpdateFeeds,
+                                        autoUpdateWifiOnly,
+                                        postureReport,
+                                        auditedApps,
+                                        feedDomainCount
+                                    )
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "SentinelDroid Security Report")
+                                        putExtra(Intent.EXTRA_TEXT, json)
+                                    }
+                                    context.startActivity(Intent.createChooser(share, "Xuất báo cáo JSON"))
+                                }
+                            )
+                            1 -> FirewallDashboardScreen(
+                                firewallState = firewallState,
+                                dohStats = dohStats,
+                                auditedApps = auditedApps,
+                                feedDomainCount = feedDomainCount,
+                                feedLastUpdated = feedLastUpdated,
+                                lastFeedDelta = lastFeedDelta,
+                                isUpdatingFeeds = isUpdatingFeeds,
+                                feedStatusMsg = feedStatusMsg,
+                                dohEnabled = dohEnabled,
+                                dnsRebindProtection = dnsRebindProtection,
+                                cnameUnmasking = cnameUnmasking,
+                                adBlockEnabled = adBlockEnabled,
+                                strictAdBlock = strictAdBlock,
+                                zeroIpBlockResponse = zeroIpBlockResponse,
+                                ipv6VpnEnabled = ipv6VpnEnabled,
+                                autoStartOnBoot = autoStartOnBoot,
+                                adBlockDomainCount = adBlockDomainCount,
+                                autoUpdateFeeds = autoUpdateFeeds,
+                                autoUpdateWifiOnly = autoUpdateWifiOnly,
+                                isAutoUpdateScheduled = isAutoUpdateScheduled,
+                                isTestingDoh = isTestingDoh,
+                                dohBenchmarkMsg = dohBenchmarkMsg,
+                                onBenchmarkDoh = onBenchmarkDoh,
+                                prefs = prefs,
+                                onToggleVpn = onToggleVpn,
+                                onReloadVpn = onReloadVpn,
+                                onToggleDoh = onToggleDoh,
+                                onToggleDnsRebind = onToggleDnsRebind,
+                                onToggleCnameUnmasking = onToggleCnameUnmasking,
+                                onToggleAdBlock = onToggleAdBlock,
+                                onToggleStrictAdBlock = onToggleStrictAdBlock,
+                                onToggleZeroIp = onToggleZeroIp,
+                                onToggleIpv6Vpn = onToggleIpv6Vpn,
+                                onToggleAutoStartBoot = onToggleAutoStartBoot,
+                                onToggleAutoUpdate = onToggleAutoUpdate,
+                                onToggleWifiOnly = onToggleWifiOnly,
+                                onUpdateFeeds = onUpdateFeeds
+                            )
+                            2 -> AppsLedgerScreen(
+                                apps = auditedApps,
+                                isLoading = isAuditingApps,
+                                includeSystem = auditSystemApps,
+                                onToggleIncludeSystem = onToggleAuditSystemApps,
+                                prefs = prefs,
+                                onReloadVpn = onReloadVpn,
+                                onDeepScanApp = { pkg ->
+                                    onDeepScanInstalledApp(pkg) { selectedTab = 3 }
+                                },
+                                onRefresh = onRefreshAll
+                            )
+                            3 -> ScannerWorkbenchScreen(
+                                result = fileScanResult,
+                                isScanning = isScanningFile,
+                                isCheckingVt = isCheckingVt,
+                                dbStats = dbStats,
+                                iocRuleCount = iocRuleCount,
+                                iocRulesUpdated = iocRulesUpdated,
+                                isUpdatingIoc = isUpdatingIoc,
+                                iocStatusMsg = iocStatusMsg,
+                                onUpdateIocRules = onUpdateIocRules,
+                                isUpdatingBloom = isUpdatingBloom,
+                                bloomStatusMsg = bloomStatusMsg,
+                                onUpdateBloomDb = onUpdateBloomDb,
+                                agentReport = agentReport,
+                                agentSteps = agentSteps,
+                                isAgentRunning = isAgentRunning,
+                                aiQaAnswer = aiQaAnswer,
+                                isAskingAi = isAskingAi,
+                                onAskAiQuestion = onAskAiQuestion,
+                                onPickFile = onPickFile,
+                                onCheckVt = onCheckVirusTotal,
+                                onAnalyzeWithAi = {
+                                    if (fileScanResult != null) onRunAiAgent(fileScanResult)
+                                },
+                                onExecuteAgentAction = handleAction
+                            )
+                            4 -> SystemChecklistScreen(
+                                report = postureReport,
+                                prefs = prefs,
+                                onRefresh = onRefreshAll
+                            )
+                        }
                     }
                 }
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(220)) + slideInVertically(animationSpec = tween(220)) { it / 24 }) togetherWith fadeOut(animationSpec = tween(140))
-                },
-                label = "tab_transition"
-            ) { tab ->
-                when (tab) {
-                    0 -> OverviewHeroScreen(
-                        firewallState = firewallState,
-                        dohEnabled = dohEnabled,
-                        postureReport = postureReport,
-                        auditedApps = auditedApps,
-                        feedDomainCount = feedDomainCount,
-                        agentReport = agentReport,
-                        agentSteps = agentSteps,
-                        isAgentRunning = isAgentRunning,
-                        onRunAiAgent = { onRunAiAgent(fileScanResult) },
-                        onExecuteAgentAction = { action ->
-                            when (action.type) {
-                                AgentActionType.OPEN_APPS_TAB -> selectedTab = 2
-                                AgentActionType.OPEN_SYSTEM_TAB -> selectedTab = 4
-                                else -> onExecuteAgentAction(action)
-                            }
-                        },
-                        onToggleVpn = onToggleVpn,
-                        onRefreshAll = onRefreshAll,
-                        onNavigateTab = { selectedTab = it },
-                        onExportReport = {
-                            val json = buildJsonReport(
-                                firewallState,
-                                dohStats,
-                                dohEnabled,
-                                adBlockEnabled,
-                                adBlockDomainCount,
-                                autoUpdateFeeds,
-                                autoUpdateWifiOnly,
-                                postureReport,
-                                auditedApps,
-                                feedDomainCount
-                            )
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "SentinelDroid Security Report")
-                                putExtra(Intent.EXTRA_TEXT, json)
-                            }
-                            context.startActivity(Intent.createChooser(share, "Xuất báo cáo JSON"))
-                        }
-                    )
-                    1 -> FirewallDashboardScreen(
-                        firewallState = firewallState,
-                        dohStats = dohStats,
-                        feedDomainCount = feedDomainCount,
-                        feedLastUpdated = feedLastUpdated,
-                        lastFeedDelta = lastFeedDelta,
-                        isUpdatingFeeds = isUpdatingFeeds,
-                        feedStatusMsg = feedStatusMsg,
-                        dohEnabled = dohEnabled,
-                        adBlockEnabled = adBlockEnabled,
-                        adBlockDomainCount = adBlockDomainCount,
-                        autoUpdateFeeds = autoUpdateFeeds,
-                        autoUpdateWifiOnly = autoUpdateWifiOnly,
-                        isAutoUpdateScheduled = isAutoUpdateScheduled,
-                        prefs = prefs,
-                        onToggleVpn = onToggleVpn,
-                        onToggleDoh = onToggleDoh,
-                        onToggleAdBlock = onToggleAdBlock,
-                        onToggleAutoUpdate = onToggleAutoUpdate,
-                        onToggleWifiOnly = onToggleWifiOnly,
-                        onUpdateFeeds = onUpdateFeeds
-                    )
-                    2 -> AppsLedgerScreen(
-                        apps = auditedApps,
-                        isLoading = isAuditingApps,
-                        onRefresh = onRefreshAll
-                    )
-                    3 -> ScannerWorkbenchScreen(
-                        result = fileScanResult,
-                        isScanning = isScanningFile,
-                        isCheckingVt = isCheckingVt,
-                        dbStats = dbStats,
-                        iocRuleCount = iocRuleCount,
-                        iocRulesUpdated = iocRulesUpdated,
-                        isUpdatingIoc = isUpdatingIoc,
-                        iocStatusMsg = iocStatusMsg,
-                        onUpdateIocRules = onUpdateIocRules,
-                        agentReport = agentReport,
-                        agentSteps = agentSteps,
-                        isAgentRunning = isAgentRunning,
-                        onPickFile = onPickFile,
-                        onCheckVt = onCheckVirusTotal,
-                        onAnalyzeWithAi = {
-                            if (fileScanResult != null) onRunAiAgent(fileScanResult)
-                        },
-                        onExecuteAgentAction = { action ->
-                            when (action.type) {
-                                AgentActionType.OPEN_APPS_TAB -> selectedTab = 2
-                                AgentActionType.OPEN_SYSTEM_TAB -> selectedTab = 4
-                                else -> onExecuteAgentAction(action)
-                            }
-                        }
-                    )
-                    4 -> SystemChecklistScreen(
-                        report = postureReport,
-                        prefs = prefs,
-                        onRefresh = onRefreshAll
-                    )
-                }
-            }
-        }
-    }
-    }
-    SentinelBootSplash(
-        visible = showBootSplash,
-        onFinished = { showBootSplash = false }
-    )
-    val autoUpdateTarget = pendingUpdateInfo
-    if (showUpdateDialog && autoUpdateTarget != null) {
-        AppUpdateDialog(
-            info = autoUpdateTarget,
-            onDismiss = { showUpdateDialog = false },
-            onSkipVersion = {
-                prefs.dismissedUpdateVersion = autoUpdateTarget.latestVersion
-                showUpdateDialog = false
-            }
+        SentinelBootSplash(
+            visible = showBootSplash,
+            onFinished = { showBootSplash = false }
         )
-    }
+        val autoUpdateTarget = pendingUpdateInfo
+        if (showUpdateDialog && autoUpdateTarget != null) {
+            AppUpdateDialog(
+                info = autoUpdateTarget,
+                onDismiss = { showUpdateDialog = false },
+                onSkipVersion = {
+                    prefs.dismissedUpdateVersion = autoUpdateTarget.latestVersion
+                    showUpdateDialog = false
+                }
+            )
+        }
     }
 }
 
-// ── TAB 0: HERO CONSOLE ──────────────────────────────────────────────────────
+// ── TAB 0: LIQUID GLASS HERO CONSOLE ─────────────────────────────────────────
 @Composable
 private fun OverviewHeroScreen(
     firewallState: FirewallUiState,
     dohEnabled: Boolean,
+    adBlockEnabled: Boolean,
+    ipv6VpnEnabled: Boolean,
+    adBlockDomainCount: Int,
     postureReport: PostureReport,
     auditedApps: List<AuditedApp>,
     feedDomainCount: Int,
     agentReport: AgentReport?,
     agentSteps: List<AgentStep>,
     isAgentRunning: Boolean,
+    aiQaAnswer: Pair<String, String>?,
+    isAskingAi: Boolean,
+    onAskAiQuestion: (String) -> Unit,
     onRunAiAgent: () -> Unit,
     onExecuteAgentAction: (AgentAction) -> Unit,
     onToggleVpn: () -> Unit,
@@ -456,14 +530,9 @@ private fun OverviewHeroScreen(
         (if (feedDomainCount > 0) 5 else 0) +
         (15 - (highRiskCount * 3).coerceAtMost(15))).toInt().coerceIn(0, 100)
 
-    val animatedProgress by animateFloatAsState(
-        targetValue = overallScore / 100f,
-        animationSpec = tween(durationMillis = 480),
-        label = "score_bar"
-    )
     val animatedScore by animateIntAsState(
         targetValue = overallScore,
-        animationSpec = tween(durationMillis = 520),
+        animationSpec = tween(durationMillis = 540),
         label = "score_counter"
     )
     val signalColor = when {
@@ -473,237 +542,370 @@ private fun OverviewHeroScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
     ) {
+        // Frosted Glass Top Telemetry Capsule
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(
+                        shape = RoundedCornerShape(24.dp),
+                        accentTint = signalColor,
+                        topAlpha = 0.16f,
+                        strongRim = false
+                    )
+                    .padding(horizontal = SentinelSpacing.md, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PulseStatusDot(
-                    active = firewallState.isRunning,
-                    color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PulseStatusDot(
+                        active = firewallState.isRunning,
+                        color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "SENTINELDROID",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.TextPrimary
+                        )
+                        val modeStr = buildString {
+                            append(if (dohEnabled) "DoH" else "UDP")
+                            if (adBlockEnabled) append(" • AdBlock")
+                            if (ipv6VpnEnabled) append(" • IPv6")
+                        }
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} • $modeStr",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                }
                 Row {
-                    IconButton(onClick = onExportReport, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onExportReport, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Rounded.Share, contentDescription = "Xuất báo cáo JSON", tint = SentinelColors.TextSecondary)
                     }
-                    IconButton(onClick = onRefreshAll, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại toàn hệ thống", tint = SentinelColors.TextPrimary)
+                    IconButton(onClick = onRefreshAll, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại toàn hệ thống", tint = SentinelColors.SignalEmerald)
                     }
                 }
             }
-            Spacer(Modifier.height(SentinelSpacing.sm))
         }
 
+        // Liquid Glass Hero Instrument Card
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlassSurface(
-                        shape = MaterialTheme.shapes.large,
+                        shape = RoundedCornerShape(26.dp),
                         accentTint = signalColor,
-                        topAlpha = 0.15f,
-                        bottomAlpha = 0.05f,
+                        topAlpha = 0.20f,
+                        bottomAlpha = 0.07f,
                         strongRim = true
                     )
                     .glassShimmer(active = firewallState.isRunning, durationMs = 5200, intensity = 0.08f)
-                    .padding(SentinelSpacing.lg)
+                    .padding(SentinelSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
             ) {
-            Crossfade(
-                targetState = firewallState.isRunning,
-                animationSpec = tween(durationMillis = 260),
-                label = "vpn_status_crossfade"
-            ) { running ->
-                Text(
-                    text = if (running) "Tường lửa đang bảo vệ" else "Tường lửa DNS đang tắt",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (running) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.xs))
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "$animatedScore",
-                    style = MaterialTheme.typography.displayLarge,
-                    color = SentinelColors.TextPrimary
-                )
-                Text(
-                    text = "/ 100 điểm an ninh",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SentinelColors.TextSecondary,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.lg)
+                ) {
+                    SecurityRingGauge(
+                        score = animatedScore,
+                        color = signalColor,
+                        modifier = Modifier.size(124.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LiquidGlassPill(
+                            text = if (firewallState.isRunning) "LIQUID SHIELD BẬT" else "LÁ CHẮN TẮT",
+                            color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                        )
+                        Crossfade(
+                            targetState = firewallState.isRunning,
+                            animationSpec = tween(durationMillis = 260),
+                            label = "vpn_status_crossfade"
+                        ) { running ->
+                            Text(
+                                text = if (running) "Đang lọc DNS & CNAME ẩn" else "Chưa bật tường lửa DNS",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SentinelColors.TextPrimary
+                            )
+                        }
+                        Text(
+                            text = "Tư thế ${postureReport.score}/100 • ${auditedApps.size} ứng dụng đã kiểm toán",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(SentinelColors.SurfaceElevated)
-            ) {
-                Box(
+                // 3 Frosted Glass KPI Tiles
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                ) {
+                    GlassMetricTile(
+                        label = "Đã lọc",
+                        value = "${firewallState.totalQueries}",
+                        accent = SentinelColors.SignalBlue,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassMetricTile(
+                        label = "Chặn độc",
+                        value = "${(firewallState.blockedQueries - firewallState.blockedAds).coerceAtLeast(0L)}",
+                        accent = SentinelColors.SignalRed,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassMetricTile(
+                        label = "Chặn QC",
+                        value = "${firewallState.blockedAds}",
+                        accent = SentinelColors.SignalAmber,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Button(
+                    onClick = onToggleVpn,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                        contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
+                    ),
                     modifier = Modifier
-                        .fillMaxWidth(animatedProgress)
-                        .height(6.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(signalColor)
-                )
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                ) {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (firewallState.isRunning) "Tắt tường lửa Liquid Shield" else "Kích hoạt tường lửa Liquid Shield",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
             }
-            Spacer(Modifier.height(SentinelSpacing.lg))
+        }
 
-            Button(
-                onClick = onToggleVpn,
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
-                    contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-            ) {
-                Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (firewallState.isRunning) "Tắt tường lửa DNS" else "Bật tường lửa DNS cục bộ",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
+        // AI Security Agent 2.0 Card
+        item {
             AiAgentSection(
                 report = agentReport,
                 steps = agentSteps,
                 isRunning = isAgentRunning,
-                buttonLabel = "Chạy AI Agent quét toàn máy",
+                aiQaAnswer = aiQaAnswer,
+                isAskingAi = isAskingAi,
+                onAskAiQuestion = onAskAiQuestion,
+                buttonLabel = "Chạy AI Agent 2.0 quét toàn diện",
                 onRun = onRunAiAgent,
                 onAction = onExecuteAgentAction
             )
-            Spacer(Modifier.height(SentinelSpacing.xl))
         }
 
+        // DNS Spectrum Activity Card
         item {
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.lg))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text("Lưu lượng DNS gần đây", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
-                Text(
-                    text = if (firewallState.blockedAds > 0L) {
-                        "${firewallState.blockedQueries} chặn (${firewallState.blockedAds} QC) / ${firewallState.totalQueries} lọc"
-                    } else {
-                        "${firewallState.blockedQueries} chặn / ${firewallState.totalQueries} lọc"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SentinelColors.TextSecondary,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
-            DnsActivityStrip(
-                logs = firewallState.logs,
+            LiquidGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clickable { onNavigateTab(1) }
-                    .semantics { contentDescription = "Biểu đồ lưu lượng DNS gần đây, chạm để mở tường lửa" }
-            )
-            Spacer(Modifier.height(SentinelSpacing.lg))
-        }
-
-        item {
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            TelemetryLedgerRow(
-                label = "Threat feeds mã độc",
-                value = if (feedDomainCount > 0) "$feedDomainCount domain" else "Chưa tải",
-                valueColor = if (feedDomainCount > 0) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                onClick = { onNavigateTab(1) }
-            )
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            TelemetryLedgerRow(
-                label = "Upstream DNS",
-                value = if (dohEnabled) "${firewallState.upstreamDns} " + (if (DoHResolver.isCircuitOpen()) "[Breaker]" else "[DoH]") else "${firewallState.upstreamDns} [UDP]",
-                valueColor = SentinelColors.SignalBlue,
-                onClick = { onNavigateTab(1) }
-            )
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            TelemetryLedgerRow(
-                label = "Ứng dụng rủi ro cao",
-                value = if (highRiskCount > 0) "$highRiskCount ứng dụng" else "Không có",
-                valueColor = if (highRiskCount > 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
-                onClick = { onNavigateTab(2) }
-            )
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            TelemetryLedgerRow(
-                label = "Ứng dụng cài ngoài (sideload)",
-                value = "$sideloadCount",
-                valueColor = if (sideloadCount > 0) SentinelColors.SignalAmber else SentinelColors.TextPrimary,
-                onClick = { onNavigateTab(2) }
-            )
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.section))
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .clickable { onNavigateTab(1) },
+                accentTint = SentinelColors.SignalEmerald
             ) {
-                Text("Cảnh báo thiết bị", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
-                Text(
-                    text = "${failedChecks.size} mục",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.sm))
-        }
-
-        if (failedChecks.isEmpty()) {
-            item {
-                Text(
-                    text = "Tất cả kiểm tra an ninh thiết bị đều đạt.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SentinelColors.SignalEmerald,
-                    modifier = Modifier.padding(vertical = SentinelSpacing.md)
-                )
-            }
-        } else {
-            items(failedChecks, key = { it.title }) { check ->
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Phổ lưu lượng DNS thời gian thực",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SentinelColors.TextPrimary
+                        )
+                        Text(
+                            text = "Xanh: Cho phép • Vàng: Quảng cáo • Đỏ: Mã độc/C2",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                    LiquidGlassPill(
+                        text = "${firewallState.blockedQueries}/${firewallState.totalQueries}",
+                        color = SentinelColors.SignalEmerald
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                DnsActivityStrip(
+                    logs = firewallState.logs,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onNavigateTab(4) }
-                        .padding(vertical = SentinelSpacing.md),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = SentinelColors.SignalAmber,
-                        modifier = Modifier.size(18.dp).padding(top = 2.dp)
-                    )
-                    Spacer(Modifier.width(SentinelSpacing.md))
-                    Column(Modifier.weight(1f)) {
-                        Text(check.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = SentinelColors.TextPrimary)
-                        Text(check.status, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
-                    }
-                }
-                HorizontalDivider(color = SentinelColors.DividerHairline)
+                        .height(46.dp)
+                        .semantics { contentDescription = "Biểu đồ lưu lượng DNS gần đây, chạm để mở tường lửa" }
+                )
             }
         }
+
+        // Frosted Glass Telemetry Ledger Card
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = SentinelColors.SignalBlue,
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                Text(
+                    "CHỈ SỐ PHÒNG VỆ",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = SentinelColors.TextSecondary
+                )
+                Spacer(Modifier.height(4.dp))
+                TelemetryLedgerRow(
+                    label = "Threat feeds mã độc",
+                    value = if (feedDomainCount > 0) "$feedDomainCount domain" else "Chưa tải",
+                    valueColor = if (feedDomainCount > 0) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                    onClick = { onNavigateTab(1) }
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                TelemetryLedgerRow(
+                    label = "Bộ lọc Quảng cáo & OEM",
+                    value = if (!adBlockEnabled) "Đang tắt" else if (adBlockDomainCount > 0) "$adBlockDomainCount domain" else "Nội bộ + Canary",
+                    valueColor = if (adBlockEnabled) SentinelColors.SignalEmerald else SentinelColors.TextSecondary,
+                    onClick = { onNavigateTab(1) }
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                TelemetryLedgerRow(
+                    label = "Upstream DNS",
+                    value = if (dohEnabled) {
+                        "${firewallState.upstreamDns} " + (if (DoHResolver.isCircuitOpen()) "[Breaker]" else "[DoH]")
+                    } else {
+                        "${firewallState.upstreamDns} [UDP]"
+                    },
+                    valueColor = SentinelColors.SignalBlue,
+                    onClick = { onNavigateTab(1) }
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                TelemetryLedgerRow(
+                    label = "Ứng dụng rủi ro cao",
+                    value = if (highRiskCount > 0) "$highRiskCount ứng dụng" else "Không có",
+                    valueColor = if (highRiskCount > 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                    onClick = { onNavigateTab(2) }
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                TelemetryLedgerRow(
+                    label = "Ứng dụng cài ngoài (sideload)",
+                    value = "$sideloadCount",
+                    valueColor = if (sideloadCount > 0) SentinelColors.SignalAmber else SentinelColors.TextPrimary,
+                    onClick = { onNavigateTab(2) }
+                )
+            }
+        }
+
+        // Device Alerts Glass Card
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Cảnh báo tư thế thiết bị", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
+                    LiquidGlassPill(
+                        text = "${failedChecks.size} mục",
+                        color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                    )
+                }
+                if (failedChecks.isEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SentinelColors.SignalEmerald, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "Tất cả 11 kiểm tra an ninh thiết bị đều đạt.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SentinelColors.SignalEmerald
+                        )
+                    }
+                } else {
+                    failedChecks.forEachIndexed { index, check ->
+                        if (index > 0) {
+                            HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigateTab(4) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = SentinelColors.SignalAmber,
+                                modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                            )
+                            Spacer(Modifier.width(SentinelSpacing.sm))
+                            Column(Modifier.weight(1f)) {
+                                Text(check.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = SentinelColors.TextPrimary)
+                                Text("${check.status} • ${check.detail}", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassMetricTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .liquidGlassSurface(
+                shape = RoundedCornerShape(16.dp),
+                accentTint = accent,
+                topAlpha = 0.14f,
+                bottomAlpha = 0.04f,
+                strongRim = false
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = SentinelColors.TextSecondary,
+            maxLines = 1
+        )
     }
 }
 
@@ -718,13 +920,15 @@ private fun DnsActivityStrip(logs: List<DnsLogEntry>, modifier: Modifier = Modif
             val x = i * (barWidth + gap)
             val entry = recent.getOrNull(i)
             val color = when {
-                entry == null -> SentinelColors.SurfaceElevated
+                entry == null -> SentinelColors.GlassRimSoft
+                entry.blocked && entry.category == BlockCategory.AD -> SentinelColors.SignalAmber
                 entry.blocked -> SentinelColors.SignalRed
                 else -> SentinelColors.SignalEmerald
             }
             val barHeight = when {
-                entry == null -> size.height * 0.22f
-                entry.blocked -> size.height * 0.92f
+                entry == null -> size.height * 0.20f
+                entry.blocked && entry.category == BlockCategory.AD -> size.height * 0.76f
+                entry.blocked -> size.height * 0.94f
                 else -> size.height * 0.52f
             }
             val y = size.height - barHeight
@@ -732,7 +936,7 @@ private fun DnsActivityStrip(logs: List<DnsLogEntry>, modifier: Modifier = Modif
                 color = color,
                 topLeft = Offset(x, y),
                 size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
             )
         }
     }
@@ -748,9 +952,9 @@ private fun TelemetryLedgerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 50.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = SentinelSpacing.md),
+            .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -765,339 +969,528 @@ private fun TelemetryLedgerRow(
     }
 }
 
-// ── TAB 1: FIREWALL DASHBOARD (Live Feeds + Upstream DNS + dmesg stream) ─────
+// ── TAB 1: LIQUID GLASS FIREWALL, DOH, VPN & ADBLOCK CONSOLE ─────────────────
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FirewallDashboardScreen(
     firewallState: FirewallUiState,
     dohStats: DohStats,
+    auditedApps: List<AuditedApp>,
     feedDomainCount: Int,
     feedLastUpdated: String,
     lastFeedDelta: Int,
     isUpdatingFeeds: Boolean,
     feedStatusMsg: String?,
     dohEnabled: Boolean,
+    dnsRebindProtection: Boolean,
+    cnameUnmasking: Boolean,
     adBlockEnabled: Boolean,
+    strictAdBlock: Boolean,
+    zeroIpBlockResponse: Boolean,
+    ipv6VpnEnabled: Boolean,
+    autoStartOnBoot: Boolean,
     adBlockDomainCount: Int,
     autoUpdateFeeds: Boolean,
     autoUpdateWifiOnly: Boolean,
     isAutoUpdateScheduled: Boolean,
+    isTestingDoh: Boolean,
+    dohBenchmarkMsg: String?,
+    onBenchmarkDoh: () -> Unit,
     prefs: SentinelPrefs,
     onToggleVpn: () -> Unit,
+    onReloadVpn: () -> Unit,
     onToggleDoh: (Boolean) -> Unit,
+    onToggleDnsRebind: (Boolean) -> Unit,
+    onToggleCnameUnmasking: (Boolean) -> Unit,
     onToggleAdBlock: (Boolean) -> Unit,
+    onToggleStrictAdBlock: (Boolean) -> Unit,
+    onToggleZeroIp: (Boolean) -> Unit,
+    onToggleIpv6Vpn: (Boolean) -> Unit,
+    onToggleAutoStartBoot: (Boolean) -> Unit,
     onToggleAutoUpdate: (Boolean) -> Unit,
     onToggleWifiOnly: (Boolean) -> Unit,
     onUpdateFeeds: () -> Unit
 ) {
+    val context = LocalContext.current
+    var ruleMode by rememberSaveable { mutableIntStateOf(0) } // 0 = Blacklist, 1 = Whitelist
     var domainInput by remember { mutableStateOf("") }
     var customDomains by remember { mutableStateOf(prefs.getCustomBlockedDomains().sorted()) }
+    var allowedDomains by remember { mutableStateOf(prefs.getCustomAllowedDomains().sorted()) }
     var selectedDns by remember { mutableStateOf(prefs.upstreamDns) }
+    var customDohInput by remember { mutableStateOf(prefs.customDohUrl) }
+    var showCustomDohEditor by rememberSaveable { mutableStateOf(prefs.customDohUrl.isNotBlank()) }
+    var showSplitTunnel by rememberSaveable { mutableStateOf(false) }
+    var bypassPackages by remember { mutableStateOf(prefs.getVpnBypassPackages()) }
     var logFilter by rememberSaveable { mutableIntStateOf(0) }
+    var logSearch by rememberSaveable { mutableStateOf("") }
 
-    val filteredLogs = remember(firewallState.logs, logFilter) {
-        when (logFilter) {
+    val cacheStats by DnsCache.stats.collectAsStateWithLifecycle()
+
+    val filteredLogs = remember(firewallState.logs, logFilter, logSearch) {
+        val base = when (logFilter) {
             1 -> firewallState.logs.filter { it.blocked }
             2 -> firewallState.logs.filter { it.blocked && it.category == BlockCategory.AD }
             3 -> firewallState.logs.filter { !it.blocked }
             else -> firewallState.logs
         }
+        val q = logSearch.trim().lowercase()
+        if (q.isEmpty()) base else base.filter { it.domain.contains(q) || it.reason.lowercase().contains(q) }
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
     ) {
+        // Master VPN & Live KPIs Glass Card
         item {
-            Row(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                accentTint = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalBlue,
+                strongRim = true
             ) {
-                Column {
-                    Text("Tường lửa DNS", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
-                    Text(
-                        text = if (firewallState.isRunning) "Đang lọc qua $selectedDns" else "Chưa kích hoạt",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                Button(
-                    onClick = onToggleVpn,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
-                        contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
-                    ),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(if (firewallState.isRunning) "Dừng" else "Bật", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Spacer(Modifier.height(SentinelSpacing.lg))
-        }
-
-        // Live Threat Feed updater section
-        item {
-            Text("BLOCKLIST MÃ ĐỘC TRỰC TUYẾN", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (feedDomainCount > 0) "$feedDomainCount domain đang chặn" else "Chưa tải blocklist trực tuyến",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (feedDomainCount > 0) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-                    )
-                    Text(
-                        text = "Cập nhật: $feedLastUpdated (URLhaus, Phishing Army, StevenBlack)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-                Spacer(Modifier.width(SentinelSpacing.sm))
-                OutlinedButton(
-                    onClick = onUpdateFeeds,
-                    enabled = !isUpdatingFeeds,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    if (isUpdatingFeeds) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = SentinelColors.SignalEmerald
-                        )
-                    } else {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isUpdatingFeeds) "Đang tải" else "Cập nhật", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            if (lastFeedDelta != 0) {
-                Spacer(Modifier.height(SentinelSpacing.xs))
-                Text(
-                    text = if (lastFeedDelta > 0) "Lần cập nhật trước: +$lastFeedDelta domain mới" else "Lần cập nhật trước: $lastFeedDelta domain",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SentinelColors.SignalEmerald,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-            feedStatusMsg?.let { msg ->
-                Spacer(Modifier.height(SentinelSpacing.xs))
-                Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Tự cập nhật mỗi 24 giờ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = SentinelColors.TextPrimary
-                    )
-                    Text(
-                        text = if (autoUpdateFeeds && isAutoUpdateScheduled) {
-                            if (autoUpdateWifiOnly) "Đã lên lịch nền (chỉ Wi-Fi, kèm thông báo)"
-                            else "Đã lên lịch nền (mọi mạng, kèm thông báo)"
-                        } else if (autoUpdateFeeds) {
-                            "Đang chờ hệ thống kích hoạt lịch nền"
-                        } else {
-                            "Đang tắt tự động cập nhật nền"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-                Switch(
-                    checked = autoUpdateFeeds,
-                    onCheckedChange = onToggleAutoUpdate,
-                    colors = sentinelSwitchColors()
-                )
-            }
-            AnimatedVisibility(visible = autoUpdateFeeds) {
-                Row(
-                    modifier = Modifier.padding(top = SentinelSpacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
-                ) {
-                    FilterChip(
-                        selected = !autoUpdateWifiOnly,
-                        onClick = { onToggleWifiOnly(false) },
-                        label = { Text("Mọi mạng", style = MaterialTheme.typography.labelMedium) },
-                        colors = sentinelChipColors()
-                    )
-                    FilterChip(
-                        selected = autoUpdateWifiOnly,
-                        onClick = { onToggleWifiOnly(true) },
-                        label = { Text("Chỉ Wi-Fi", style = MaterialTheme.typography.labelMedium) },
-                        colors = sentinelChipColors()
-                    )
-                }
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.lg))
-        }
-
-        // Upstream DNS radio hairline rows
-        item {
-            Text("MÁY CHỦ DNS", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-            Spacer(Modifier.height(SentinelSpacing.xs))
-            SentinelPrefs.DNS_PRESETS.forEach { (ip, label) ->
-                val isSelected = selectedDns == ip
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable {
-                            selectedDns = ip
-                            prefs.upstreamDns = ip
-                        }
-                        .padding(vertical = SentinelSpacing.sm),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = if (isSelected) "Đang chọn" else null,
-                            tint = if (isSelected) SentinelColors.SignalEmerald else Color.Transparent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) SentinelColors.TextPrimary else SentinelColors.TextSecondary
-                        )
-                    }
-                    Text(ip, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
-                }
-                HorizontalDivider(color = SentinelColors.DividerHairline)
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Mã hóa DNS-over-HTTPS (DoH)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (dohEnabled) SentinelColors.SignalBlue else SentinelColors.TextPrimary
-                    )
-                    Text(
-                        text = if (dohEnabled) {
-                            "RFC 8484 • ${SentinelPrefs.dohEndpointFor(selectedDns)}"
-                        } else {
-                            "Đang dùng UDP cổng 53 không mã hóa"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(SentinelSpacing.sm))
-                Switch(
-                    checked = dohEnabled,
-                    onCheckedChange = onToggleDoh,
-                    colors = sentinelSwitchColors()
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Chặn quảng cáo & Tracker web",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (adBlockEnabled) SentinelColors.SignalAmber else SentinelColors.TextPrimary
-                    )
-                    Text(
-                        text = if (adBlockEnabled) {
-                            val feedLabel = if (adBlockDomainCount > 0) "$adBlockDomainCount domain (OISD Small + AdGuard)" else "Bộ lọc nội bộ (bấm Cập nhật để tải feed)"
-                            "$feedLabel • Chặn DoH canary"
-                        } else {
-                            "Đang tắt — chỉ chặn mã độc / phishing"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SentinelColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(SentinelSpacing.sm))
-                Switch(
-                    checked = adBlockEnabled,
-                    onCheckedChange = onToggleAdBlock,
-                    colors = sentinelSwitchColors()
-                )
-            }
-            val cacheStats by DnsCache.stats.collectAsStateWithLifecycle()
-            val breakerOpen = remember(dohStats) { DoHResolver.isCircuitOpen() }
-            if (dohEnabled || dohStats.successCount > 0 || dohStats.fallbackCount > 0) {
-                Spacer(Modifier.height(SentinelSpacing.xs))
-                Text(
-                    text = "DoH OK: ${dohStats.successCount}  |  UDP fallback: ${dohStats.fallbackCount}" +
-                        (if (dohStats.lastLatencyMs > 0L) "  |  ${dohStats.lastLatencyMs} ms" else "") +
-                        (if (breakerOpen) "  |  BREAKER MỞ" else "") +
-                        (if (dohStats.lastError.isNotEmpty() && (breakerOpen || dohStats.successCount == 0)) "  |  ${dohStats.lastError}" else ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (breakerOpen) SentinelColors.SignalAmber else SentinelColors.TextSecondary
-                )
-            }
-            if (cacheStats.hits > 0L || cacheStats.misses > 0L || cacheStats.entries > 0) {
-                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tường lửa DNS & VPN", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                        val activeEndpointLabel = if (dohEnabled) {
+                            prefs.activeDohEndpoint().removePrefix("https://").substringBefore("/")
+                        } else {
+                            "$selectedDns:53 (UDP)"
+                        }
+                        Text(
+                            text = if (firewallState.isRunning) "Đang lọc • $activeEndpointLabel" else "Chưa kích hoạt TUN cục bộ",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.TextSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(SentinelSpacing.sm))
+                    Button(
+                        onClick = onToggleVpn,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                            contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (firewallState.isRunning) "Dừng" else "Bật", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+                ) {
+                    GlassMetricTile("Truy vấn", "${firewallState.totalQueries}", SentinelColors.SignalBlue, Modifier.weight(1f))
+                    GlassMetricTile("Đã chặn", "${firewallState.blockedQueries}", SentinelColors.SignalRed, Modifier.weight(1f))
+                    GlassMetricTile("DoH TB", if (dohStats.avgLatencyMs > 0L) "${dohStats.avgLatencyMs}ms" else "--", SentinelColors.SignalEmerald, Modifier.weight(1f))
+                    GlassMetricTile("Cache", "${cacheStats.hitRatePercent()}%", SentinelColors.SignalAmber, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // DoH / DNS Resolver Glass Card
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = SentinelColors.SignalBlue
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("MÁY CHỦ DNS & DOH (RFC 8484)", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
+                    LiquidGlassPill(
+                        text = if (dohEnabled) "HTTPS TLS" else "UDP 53",
+                        color = if (dohEnabled) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                    )
+                }
+
+                SentinelPrefs.DNS_PRESETS.forEach { (ip, label) ->
+                    val isSelected = selectedDns == ip && prefs.customDohUrl.isBlank()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) SentinelColors.SignalEmerald.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable {
+                                selectedDns = ip
+                                prefs.upstreamDns = ip
+                                if (prefs.customDohUrl.isNotBlank()) {
+                                    customDohInput = ""
+                                    prefs.customDohUrl = ""
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = if (isSelected) "Đang chọn" else null,
+                                tint = if (isSelected) SentinelColors.SignalEmerald else Color.Transparent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) SentinelColors.TextPrimary else SentinelColors.TextSecondary
+                            )
+                        }
+                        Text(ip, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
+                    }
+                }
+
+                // Custom DoH Endpoint + Live Latency Benchmark
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                ) {
+                    OutlinedButton(
+                        onClick = { showCustomDohEditor = !showCustomDohEditor },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (prefs.customDohUrl.isNotBlank()) "DoH riêng (Bật)" else "DoH tùy chỉnh", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onBenchmarkDoh,
+                        enabled = !isTestingDoh,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        if (isTestingDoh) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = SentinelColors.SignalBlue)
+                        } else {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isTestingDoh) "Đang đo..." else "Đo độ trễ DoH", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                AnimatedVisibility(visible = showCustomDohEditor) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)) {
+                        OutlinedTextField(
+                            value = customDohInput,
+                            onValueChange = { customDohInput = it },
+                            label = { Text("Custom DoH URL (NextDNS / ControlD / AdGuard)", style = MaterialTheme.typography.labelMedium) },
+                            placeholder = { Text("https://dns.nextdns.io/abc123", style = MaterialTheme.typography.bodyMedium) },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = glassTextFieldColors(SentinelColors.SignalBlue),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+                            Button(
+                                onClick = {
+                                    prefs.customDohUrl = customDohInput.trim()
+                                    DnsCache.clear()
+                                    DoHResolver.resetBreaker()
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            ) {
+                                Text("Áp dụng DoH riêng", style = MaterialTheme.typography.labelMedium)
+                            }
+                            if (customDohInput.isNotBlank() || prefs.customDohUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        customDohInput = ""
+                                        prefs.customDohUrl = ""
+                                        DnsCache.clear()
+                                    },
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.heightIn(min = 44.dp)
+                                ) {
+                                    Text("Mặc định", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                dohBenchmarkMsg?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalEmerald)
+                }
+
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+
+                GlassSwitchRow(
+                    title = "Mã hóa DNS-over-HTTPS (DoH)",
+                    subtitle = if (dohEnabled) "Failover đa tầng • ${prefs.activeDohEndpoint()}" else "Đang chạy UDP cổng 53 không mã hóa",
+                    checked = dohEnabled,
+                    accent = SentinelColors.SignalBlue,
+                    onCheckedChange = onToggleDoh
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                GlassSwitchRow(
+                    title = "Bóc tách CNAME ẩn (Anti-Cloaking)",
+                    subtitle = "Chặn tracker/C2 núp bóng tên miền con bằng bản ghi CNAME",
+                    checked = cnameUnmasking,
+                    accent = SentinelColors.SignalEmerald,
+                    onCheckedChange = onToggleCnameUnmasking
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                GlassSwitchRow(
+                    title = "Chống tấn công DNS Rebinding",
+                    subtitle = "Chặn tên miền công cộng trả về IP router/localhost nội bộ",
+                    checked = dnsRebindProtection,
+                    accent = SentinelColors.SignalEmerald,
+                    onCheckedChange = onToggleDnsRebind
+                )
+
+                val breakerOpen = remember(dohStats) { DoHResolver.isCircuitOpen() }
+                if (dohEnabled || dohStats.successCount > 0 || dohStats.fallbackCount > 0) {
                     Text(
-                        text = "Cache TTL: ${cacheStats.hits} hit / ${cacheStats.misses} miss (${cacheStats.hitRatePercent()}%) • ${cacheStats.entries} mục",
+                        text = "DoH OK: ${dohStats.successCount} | Fallback: ${dohStats.fallbackCount}" +
+                            (if (dohStats.lastLatencyMs > 0L) " | Cuối: ${dohStats.lastLatencyMs}ms (TB ${dohStats.avgLatencyMs}ms)" else "") +
+                            (if (breakerOpen) " | BREAKER MỞ" else "") +
+                            (if (dohStats.lastError.isNotEmpty() && (breakerOpen || dohStats.successCount == 0)) " | ${dohStats.lastError}" else ""),
                         style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.SignalEmerald,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = if (breakerOpen) SentinelColors.SignalAmber else SentinelColors.TextSecondary
                     )
-                    if (cacheStats.entries > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(
-                            onClick = { DnsCache.clear() },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 32.dp)
-                        ) {
+                }
+                if (cacheStats.hits > 0L || cacheStats.misses > 0L || cacheStats.entries > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Cache + Stale: ${cacheStats.hits} hit / ${cacheStats.misses} miss (${cacheStats.hitRatePercent()}%) • ${cacheStats.entries}/1024",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.SignalEmerald,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (cacheStats.entries > 0) {
+                            TextButton(
+                                onClick = { DnsCache.clear() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 32.dp)
+                            ) {
+                                Text("Xóa cache", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // AdBlock & Threat Feed Sync Glass Card
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = SentinelColors.SignalAmber
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("CHẶN QUẢNG CÁO & THREAT FEEDS", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalAmber)
+                        Text(
+                            text = if (feedDomainCount > 0 || adBlockDomainCount > 0) {
+                                "$feedDomainCount mã độc • $adBlockDomainCount quảng cáo"
+                            } else {
+                                "Đang dùng bộ lọc nội bộ (bấm Cập nhật để tải 200k+ domain)"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SentinelColors.TextPrimary
+                        )
+                        Text(
+                            text = "Đồng bộ cuối: $feedLastUpdated",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(SentinelSpacing.sm))
+                    OutlinedButton(
+                        onClick = onUpdateFeeds,
+                        enabled = !isUpdatingFeeds,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.heightIn(min = 46.dp)
+                    ) {
+                        if (isUpdatingFeeds) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = SentinelColors.SignalEmerald)
+                        } else {
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isUpdatingFeeds) "Đang tải" else "Cập nhật", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (lastFeedDelta != 0) {
+                    Text(
+                        text = if (lastFeedDelta > 0) "Biến động feed: +$lastFeedDelta domain mới" else "Biến động feed: $lastFeedDelta domain",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.SignalEmerald
+                    )
+                }
+                feedStatusMsg?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
+                }
+
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+
+                GlassSwitchRow(
+                    title = "Chặn quảng cáo Web, In-App & OEM",
+                    subtitle = "OISD Small + AdGuard DNS + ColorOS/MIUI Ads + Chặn DoH Canary",
+                    checked = adBlockEnabled,
+                    accent = SentinelColors.SignalAmber,
+                    onCheckedChange = onToggleAdBlock
+                )
+                AnimatedVisibility(visible = adBlockEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                        GlassSwitchRow(
+                            title = "Chế độ chặn nghiêm ngặt (Strict + HaGeZi)",
+                            subtitle = "Bổ sung HaGeZi Multi Light, chặn telemetry sâu & session replay",
+                            checked = strictAdBlock,
+                            accent = SentinelColors.SignalAmber,
+                            onCheckedChange = onToggleStrictAdBlock
+                        )
+                    }
+                }
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                GlassSwitchRow(
+                    title = "Phản hồi siêu tốc Zero-IP (0.0.0.0 / ::)",
+                    subtitle = if (zeroIpBlockResponse) "Đang trả 0.0.0.0/:: giúp trang web đóng khung QC tức thì" else "Đang trả mã lỗi cổ điển NXDOMAIN",
+                    checked = zeroIpBlockResponse,
+                    accent = SentinelColors.SignalEmerald,
+                    onCheckedChange = onToggleZeroIp
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                GlassSwitchRow(
+                    title = "Tự động cập nhật Feed mỗi 24 giờ",
+                    subtitle = if (autoUpdateFeeds && isAutoUpdateScheduled) {
+                        if (autoUpdateWifiOnly) "Đã lên lịch nền (chỉ Wi-Fi)" else "Đã lên lịch nền (mọi mạng)"
+                    } else {
+                        "Tắt tự động cập nhật nền"
+                    },
+                    checked = autoUpdateFeeds,
+                    accent = SentinelColors.SignalEmerald,
+                    onCheckedChange = onToggleAutoUpdate
+                )
+                AnimatedVisibility(visible = autoUpdateFeeds) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+                        FilterChip(
+                            selected = !autoUpdateWifiOnly,
+                            onClick = { onToggleWifiOnly(false) },
+                            label = { Text("Mọi mạng", style = MaterialTheme.typography.labelMedium) },
+                            colors = sentinelChipColors()
+                        )
+                        FilterChip(
+                            selected = autoUpdateWifiOnly,
+                            onClick = { onToggleWifiOnly(true) },
+                            label = { Text("Chỉ Wi-Fi", style = MaterialTheme.typography.labelMedium) },
+                            colors = sentinelChipColors()
+                        )
+                    }
+                }
+            }
+        }
+
+        // Advanced VPN Dual-Stack, Auto-Boot & Split-Tunneling Glass Card
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = SentinelColors.SignalEmerald
+            ) {
+                Text("CẤU HÌNH VPN NÂNG CAO & SPLIT-TUNNELING", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalEmerald)
+
+                GlassSwitchRow(
+                    title = "Chống rò rỉ DNS IPv6 (Dual-Stack IPv4/v6)",
+                    subtitle = "Bắt và lọc cả gói tin UDP DNS qua địa chỉ IPv6 nhà mạng di động",
+                    checked = ipv6VpnEnabled,
+                    accent = SentinelColors.SignalEmerald,
+                    onCheckedChange = onToggleIpv6Vpn
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                GlassSwitchRow(
+                    title = "Tự khởi động VPN khi bật máy",
+                    subtitle = "Tự động kích hoạt lại tường lửa sau khi khởi động lại Android",
+                    checked = autoStartOnBoot,
+                    accent = SentinelColors.SignalEmerald,
+                    onCheckedChange = onToggleAutoStartBoot
+                )
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 46.dp)
+                        .clickable { showSplitTunnel = !showSplitTunnel },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Split-Tunneling (Ứng dụng bỏ qua VPN)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = SentinelColors.TextPrimary)
+                        Text(
+                            text = if (bypassPackages.isEmpty()) "Tất cả ứng dụng đều đi qua tường lửa" else "Đang cho ${bypassPackages.size} ứng dụng đi thẳng không qua VPN",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                    Icon(
+                        imageVector = if (showSplitTunnel) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = SentinelColors.TextSecondary
+                    )
+                }
+
+                AnimatedVisibility(visible = showSplitTunnel) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (auditedApps.isEmpty()) {
+                            Text("Đang tải danh sách ứng dụng...", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                auditedApps.take(30).forEach { app ->
+                                    val isBypassed = app.packageName in bypassPackages
+                                    FilterChip(
+                                        selected = isBypassed,
+                                        onClick = {
+                                            prefs.setVpnBypassPackage(app.packageName, !isBypassed)
+                                            bypassPackages = prefs.getVpnBypassPackages()
+                                            onReloadVpn()
+                                        },
+                                        label = {
+                                            Text(
+                                                text = app.appName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = sentinelChipColors()
+                                    )
+                                }
+                            }
                             Text(
-                                text = "Xóa cache",
+                                text = "Mẹo: Bạn cũng có thể bật/tắt Bỏ qua VPN cho từng app ở tab Ứng dụng.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SentinelColors.TextSecondary
                             )
@@ -1105,156 +1498,275 @@ private fun FirewallDashboardScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(SentinelSpacing.xl))
         }
 
-        // Inline custom block input
+        // Dual Blacklist & Whitelist Rules Glass Card
         item {
-            Text("LUẬT TỰ CHẶN", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = if (ruleMode == 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald
             ) {
-                OutlinedTextField(
-                    value = domainInput,
-                    onValueChange = { domainInput = it },
-                    label = { Text("Tên miền cần chặn", style = MaterialTheme.typography.labelMedium) },
-                    placeholder = { Text("tracker.example.com", style = MaterialTheme.typography.bodyMedium) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SentinelColors.SignalEmerald,
-                        unfocusedBorderColor = SentinelColors.DividerHairline,
-                        focusedTextColor = SentinelColors.TextPrimary,
-                        unfocusedTextColor = SentinelColors.TextPrimary
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = {
-                        if (domainInput.isNotBlank()) {
-                            prefs.addCustomBlockedDomain(domainInput)
-                            customDomains = prefs.getCustomBlockedDomains().sorted()
-                            domainInput = ""
-                        }
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Thêm")
+                Text("QUẢN LÝ LUẬT TỰ CHẶN & DANH SÁCH CHO PHÉP", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+                    FilterChip(
+                        selected = ruleMode == 0,
+                        onClick = { ruleMode = 0 },
+                        label = { Text("Tự chặn (${customDomains.size})", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = ruleMode == 1,
+                        onClick = { ruleMode = 1 },
+                        label = { Text("Whitelist cho phép (${allowedDomains.size})", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
                 }
-            }
-            if (customDomains.isNotEmpty()) {
-                Spacer(Modifier.height(SentinelSpacing.sm))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
                 ) {
-                    customDomains.forEach { d ->
-                        Surface(
-                            color = SentinelColors.SignalRed.copy(alpha = 0.14f),
-                            shape = MaterialTheme.shapes.extraSmall
-                        ) {
+                    OutlinedTextField(
+                        value = domainInput,
+                        onValueChange = { domainInput = it },
+                        label = {
+                            Text(
+                                if (ruleMode == 0) "Tên miền cần chặn" else "Tên miền luôn cho phép",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        placeholder = { Text("example.com", style = MaterialTheme.typography.bodyMedium) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = glassTextFieldColors(if (ruleMode == 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (domainInput.isNotBlank()) {
+                                if (ruleMode == 0) {
+                                    prefs.addCustomBlockedDomain(domainInput)
+                                } else {
+                                    prefs.addCustomAllowedDomain(domainInput)
+                                }
+                                customDomains = prefs.getCustomBlockedDomains().sorted()
+                                allowedDomains = prefs.getCustomAllowedDomains().sorted()
+                                domainInput = ""
+                                DnsCache.clear()
+                            }
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (ruleMode == 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                            contentColor = if (ruleMode == 0) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Thêm")
+                    }
+                }
+
+                val activeRuleList = if (ruleMode == 0) customDomains else allowedDomains
+                val ruleColor = if (ruleMode == 0) SentinelColors.SignalRed else SentinelColors.SignalEmerald
+                if (activeRuleList.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+                    ) {
+                        activeRuleList.forEach { d ->
                             Row(
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(ruleColor.copy(alpha = 0.16f))
                                     .clickable {
-                                        prefs.removeCustomBlockedDomain(d)
+                                        if (ruleMode == 0) prefs.removeCustomBlockedDomain(d)
+                                        else prefs.removeCustomAllowedDomain(d)
                                         customDomains = prefs.getCustomBlockedDomains().sorted()
+                                        allowedDomains = prefs.getCustomAllowedDomains().sorted()
+                                        DnsCache.clear()
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(d, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalRed, fontFamily = FontFamily.Monospace)
-                                Icon(Icons.Rounded.Close, contentDescription = "Xóa $d", tint = SentinelColors.SignalRed, modifier = Modifier.size(14.dp))
+                                Text(d, style = MaterialTheme.typography.labelMedium, color = ruleColor, fontFamily = FontFamily.Monospace)
+                                Icon(Icons.Rounded.Close, contentDescription = "Xóa $d", tint = ruleColor, modifier = Modifier.size(14.dp))
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(SentinelSpacing.xl))
         }
 
-        // Log stream header & filters
+        // Live Packet Log Header & Search Glass Card
         item {
-            Row(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                accentTint = SentinelColors.SignalBlue
             ) {
-                Text("NHẬT KÝ GÓI TIN (${filteredLogs.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-                IconButton(onClick = { FirewallState.clearLogs() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa nhật ký DNS", tint = SentinelColors.TextSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "NHẬT KÝ GÓI TIN (${filteredLogs.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.TextPrimary
+                        )
+                        Text(
+                            text = if (firewallState.isPaused) "Đang tạm dừng cuộn nhật ký" else "Chạm nút Chặn/Mở trên từng dòng để tạo luật nhanh",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (firewallState.isPaused) SentinelColors.SignalAmber else SentinelColors.TextSecondary
+                        )
+                    }
+                    Row {
+                        IconButton(
+                            onClick = { FirewallState.setPaused(!firewallState.isPaused) },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (firewallState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                contentDescription = if (firewallState.isPaused) "Tiếp tục ghi nhật ký" else "Tạm dừng nhật ký",
+                                tint = if (firewallState.isPaused) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
+                            )
+                        }
+                        IconButton(onClick = { FirewallState.clearLogs() }, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa nhật ký DNS", tint = SentinelColors.TextSecondary)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = logSearch,
+                    onValueChange = { logSearch = it },
+                    placeholder = { Text("Tìm domain hoặc lý do chặn...", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = SentinelColors.TextSecondary, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (logSearch.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { logSearch = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Xóa tìm kiếm", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = glassTextFieldColors(SentinelColors.SignalBlue),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+                ) {
+                    FilterChip(
+                        selected = logFilter == 0,
+                        onClick = { logFilter = 0 },
+                        label = { Text("Tất cả", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = logFilter == 1,
+                        onClick = { logFilter = 1 },
+                        label = { Text("Đã chặn (${firewallState.blockedQueries})", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = logFilter == 2,
+                        onClick = { logFilter = 2 },
+                        label = { Text("Quảng cáo (${firewallState.blockedAds})", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = logFilter == 3,
+                        onClick = { logFilter = 3 },
+                        label = { Text("Cho phép", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
                 }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
-            ) {
-                FilterChip(
-                    selected = logFilter == 0,
-                    onClick = { logFilter = 0 },
-                    label = { Text("Tất cả", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-                FilterChip(
-                    selected = logFilter == 1,
-                    onClick = { logFilter = 1 },
-                    label = { Text("Đã chặn", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-                FilterChip(
-                    selected = logFilter == 2,
-                    onClick = { logFilter = 2 },
-                    label = { Text("Quảng cáo (${firewallState.blockedAds})", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-                FilterChip(
-                    selected = logFilter == 3,
-                    onClick = { logFilter = 3 },
-                    label = { Text("Cho phép", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
         }
 
         if (filteredLogs.isEmpty()) {
             item {
-                Text(
-                    text = if (firewallState.isRunning) "Chưa có truy vấn DNS nào khớp bộ lọc." else "Bật tường lửa để bắt đầu ghi lưu lượng DNS.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SentinelColors.TextSecondary,
-                    modifier = Modifier.padding(vertical = SentinelSpacing.xl)
-                )
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth(), accentTint = SentinelColors.TextSecondary) {
+                    Text(
+                        text = if (firewallState.isRunning) "Chưa có truy vấn DNS nào khớp bộ lọc." else "Bật tường lửa Liquid Shield để bắt đầu ghi lưu lượng DNS.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SentinelColors.TextSecondary,
+                        modifier = Modifier.padding(vertical = SentinelSpacing.sm)
+                    )
+                }
             }
         } else {
             items(filteredLogs, key = { it.id }) { log ->
+                val domainColor = when {
+                    log.blocked && log.category == BlockCategory.AD -> SentinelColors.SignalAmber
+                    log.blocked -> SentinelColors.SignalRed
+                    else -> SentinelColors.TextPrimary
+                }
+                val isCacheLog = !log.blocked && log.reason.contains("[CACHE]")
+                val isStaleLog = !log.blocked && log.reason.contains("[STALE-CACHE]")
+                val isBreakerLog = !log.blocked && log.reason.contains("[UDP (breaker)]")
+                val isThrottledLog = !log.blocked && log.reason.contains("[THROTTLED]")
+                val isDohLog = !log.blocked && log.reason.contains("[DoH]")
+                val badgeColor = when {
+                    log.blocked && log.category == BlockCategory.AD -> SentinelColors.SignalAmber
+                    log.blocked -> SentinelColors.SignalRed
+                    isBreakerLog || isThrottledLog || isStaleLog -> SentinelColors.SignalAmber
+                    isDohLog -> SentinelColors.SignalBlue
+                    isCacheLog -> SentinelColors.SignalEmerald
+                    else -> SentinelColors.TextSecondary
+                }
+                val badgeText = when {
+                    log.blocked && log.category == BlockCategory.AD -> "QC"
+                    log.blocked -> "CHẶN"
+                    isCacheLog -> "CACHE"
+                    isStaleLog -> "STALE"
+                    isBreakerLog -> "BREAKER"
+                    isThrottledLog -> "LIMIT"
+                    isDohLog -> "DoH"
+                    else -> "UDP"
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = SentinelSpacing.sm),
+                        .liquidGlassSurface(
+                            shape = RoundedCornerShape(16.dp),
+                            accentTint = badgeColor,
+                            topAlpha = 0.11f,
+                            bottomAlpha = 0.03f,
+                            strongRim = false
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = log.timestamp,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SentinelColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = log.timestamp,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = log.qtype,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = SentinelColors.SignalBlue,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = log.domain,
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
-                            color = when {
-                                log.blocked && log.category == BlockCategory.AD -> SentinelColors.SignalAmber
-                                log.blocked -> SentinelColors.SignalRed
-                                else -> SentinelColors.TextPrimary
-                            },
+                            color = domainColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1266,112 +1778,185 @@ private fun FirewallDashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    val isCacheLog = !log.blocked && log.reason.contains("[CACHE]")
-                    val isBreakerLog = !log.blocked && log.reason.contains("[UDP (breaker)]")
-                    val isThrottledLog = !log.blocked && log.reason.contains("[THROTTLED]")
-                    val isDohLog = !log.blocked && log.reason.contains("[DoH]")
-                    val badgeBg = when {
-                        log.blocked -> SentinelColors.SignalRed.copy(alpha = 0.16f)
-                        isBreakerLog || isThrottledLog -> SentinelColors.SignalAmber.copy(alpha = 0.16f)
-                        isDohLog -> SentinelColors.SignalBlue.copy(alpha = 0.16f)
-                        isCacheLog -> SentinelColors.SignalEmerald.copy(alpha = 0.16f)
-                        else -> SentinelColors.SurfaceElevated
-                    }
-                    val badgeFg = when {
-                        log.blocked -> SentinelColors.SignalRed
-                        isBreakerLog || isThrottledLog -> SentinelColors.SignalAmber
-                        isDohLog -> SentinelColors.SignalBlue
-                        isCacheLog -> SentinelColors.SignalEmerald
-                        else -> SentinelColors.TextSecondary
-                    }
-                    val badgeText = when {
-                        log.blocked -> "CHẶN"
-                        isCacheLog -> "CACHE"
-                        isBreakerLog -> "BREAKER"
-                        isThrottledLog -> "LIMIT"
-                        isDohLog -> "DoH"
-                        else -> "UDP"
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .background(badgeBg)
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    Spacer(Modifier.width(6.dp))
+                    LiquidGlassPill(text = badgeText, color = badgeColor)
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = {
+                            if (log.blocked) {
+                                prefs.addCustomAllowedDomain(log.domain)
+                                Toast.makeText(context, "Đã cho phép ${log.domain}", Toast.LENGTH_SHORT).show()
+                            } else {
+                                prefs.addCustomBlockedDomain(log.domain)
+                                Toast.makeText(context, "Đã chặn ${log.domain}", Toast.LENGTH_SHORT).show()
+                            }
+                            customDomains = prefs.getCustomBlockedDomains().sorted()
+                            allowedDomains = prefs.getCustomAllowedDomains().sorted()
+                            DnsCache.clear()
+                        },
+                        modifier = Modifier.size(36.dp)
                     ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeFg
+                        Icon(
+                            imageVector = if (log.blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                            contentDescription = if (log.blocked) "Cho phép ${log.domain}" else "Chặn ${log.domain}",
+                            tint = if (log.blocked) SentinelColors.SignalEmerald else SentinelColors.TextSecondary,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
-                HorizontalDivider(color = SentinelColors.DividerHairline)
             }
         }
     }
 }
 
-// ── TAB 2: APPS AUDIT LEDGER (Real uninstall & app-settings remediation) ─────
+@Composable
+private fun GlassSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    accent: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (checked) accent else SentinelColors.TextPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = SentinelColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(SentinelSpacing.sm))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = sentinelSwitchColors()
+        )
+    }
+}
+
+// ── TAB 2: LIQUID GLASS APPS AUDITOR & DEEP APK FORENSIC LAUNCHER ────────────
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppsLedgerScreen(
     apps: List<AuditedApp>,
     isLoading: Boolean,
+    includeSystem: Boolean,
+    onToggleIncludeSystem: (Boolean) -> Unit,
+    prefs: SentinelPrefs,
+    onReloadVpn: () -> Unit,
+    onDeepScanApp: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
     val context = LocalContext.current
     var filterMode by rememberSaveable { mutableIntStateOf(0) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var expandedPkg by rememberSaveable { mutableStateOf<String?>(null) }
+    var bypassSet by remember { mutableStateOf(prefs.getVpnBypassPackages()) }
 
     val highCount = remember(apps) { apps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL } }
     val sideloadCount = remember(apps) { apps.count { it.isSideloaded } }
-    val filtered = remember(apps, filterMode) {
-        when (filterMode) {
+    val filtered = remember(apps, filterMode, searchQuery) {
+        val base = when (filterMode) {
             1 -> apps.filter { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
             2 -> apps.filter { it.isSideloaded }
             else -> apps
         }
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) base else base.filter {
+            it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+        }
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
     ) {
         item {
-            Row(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                accentTint = SentinelColors.SignalEmerald,
+                strongRim = true
             ) {
-                Text("Kiểm tra ứng dụng", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
-                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại ứng dụng", tint = SentinelColors.SignalEmerald)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Kiểm toán ứng dụng", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                        Text(
+                            text = "${apps.size} ứng dụng • $highCount rủi ro cao • $sideloadCount cài ngoài",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại ứng dụng", tint = SentinelColors.SignalEmerald)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Tìm tên ứng dụng hoặc package...", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = SentinelColors.TextSecondary, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = glassTextFieldColors(SentinelColors.SignalEmerald),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+                ) {
+                    FilterChip(
+                        selected = filterMode == 0,
+                        onClick = { filterMode = 0 },
+                        label = { Text("Tất cả (${apps.size})", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = filterMode == 1,
+                        onClick = { filterMode = 1 },
+                        label = { Text("Rủi ro ($highCount)", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = filterMode == 2,
+                        onClick = { filterMode = 2 },
+                        label = { Text("Sideload ($sideloadCount)", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
+                    FilterChip(
+                        selected = includeSystem,
+                        onClick = { onToggleIncludeSystem(!includeSystem) },
+                        label = { Text("Kèm app hệ thống", style = MaterialTheme.typography.labelMedium) },
+                        colors = sentinelChipColors()
+                    )
                 }
             }
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
-                FilterChip(
-                    selected = filterMode == 0,
-                    onClick = { filterMode = 0 },
-                    label = { Text("Tất cả (${apps.size})", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-                FilterChip(
-                    selected = filterMode == 1,
-                    onClick = { filterMode = 1 },
-                    label = { Text("Rủi ro ($highCount)", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-                FilterChip(
-                    selected = filterMode == 2,
-                    onClick = { filterMode = 2 },
-                    label = { Text("Sideload ($sideloadCount)", style = MaterialTheme.typography.labelMedium) },
-                    colors = sentinelChipColors()
-                )
-            }
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
         }
 
         if (isLoading) {
@@ -1382,32 +1967,41 @@ private fun AppsLedgerScreen(
             }
         } else if (filtered.isEmpty()) {
             item {
-                Text(
-                    text = "Không có ứng dụng nào trong nhóm lọc này.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SentinelColors.TextSecondary,
-                    modifier = Modifier.padding(vertical = SentinelSpacing.xl)
-                )
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth(), accentTint = SentinelColors.TextSecondary) {
+                    Text(
+                        text = "Không có ứng dụng nào khớp bộ lọc.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
             }
         } else {
             items(filtered, key = { it.packageName }) { app ->
                 val color = riskColor(app.riskLevel)
                 val expanded = expandedPkg == app.packageName
+                val isBypassed = app.packageName in bypassSet
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .liquidGlassSurface(
+                            shape = RoundedCornerShape(18.dp),
+                            accentTint = color,
+                            topAlpha = if (expanded) 0.17f else 0.12f,
+                            bottomAlpha = 0.04f,
+                            strongRim = expanded
+                        )
                         .clickable { expandedPkg = if (expanded) null else app.packageName }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = SentinelSpacing.md),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
-                                .height(36.dp)
+                                .width(4.dp)
+                                .height(38.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .background(color)
                         )
@@ -1422,20 +2016,18 @@ private fun AppsLedgerScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${app.riskLevel.label} • ${app.installer}",
+                                text = "${app.riskLevel.label} • ${app.installer} • API ${app.targetSdk}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SentinelColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.width(SentinelSpacing.sm))
-                        Text(
-                            text = "${app.riskScore}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontFamily = FontFamily.Monospace,
-                            color = color
-                        )
+                        if (isBypassed) {
+                            LiquidGlassPill(text = "BYPASS", color = SentinelColors.SignalAmber)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        LiquidGlassPill(text = "${app.riskScore}", color = color)
                         Icon(
                             imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = if (expanded) "Thu gọn" else "Mở rộng",
@@ -1448,16 +2040,34 @@ private fun AppsLedgerScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(SentinelColors.SurfaceBar)
-                                .padding(SentinelSpacing.md),
+                                .padding(top = SentinelSpacing.md),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = app.packageName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = SentinelColors.SignalBlue
-                            )
+                            HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${app.packageName} (v${app.versionName})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = SentinelColors.SignalBlue,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilterChip(
+                                    selected = isBypassed,
+                                    onClick = {
+                                        prefs.setVpnBypassPackage(app.packageName, !isBypassed)
+                                        bypassSet = prefs.getVpnBypassPackages()
+                                        onReloadVpn()
+                                    },
+                                    label = { Text("Bỏ qua VPN", style = MaterialTheme.typography.labelMedium) },
+                                    colors = sentinelChipColors()
+                                )
+                            }
+
                             app.reasons.forEach { reason ->
                                 Text("• $reason", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalAmber)
                             }
@@ -1472,20 +2082,50 @@ private fun AppsLedgerScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { copyText(context, "APK SHA-256", app.apkSha256) }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "SHA-256: ${app.apkSha256.take(24)}...",
+                                    text = "APK SHA-256: ${app.apkSha256.take(22)}...",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace,
                                     color = SentinelColors.TextSecondary
                                 )
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép SHA-256", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
                             }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { copyText(context, "Cert SHA-256", app.certSha256) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Cert SHA-256: ${app.certSha256.take(22)}...",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = SentinelColors.TextSecondary
+                                )
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép Cert SHA-256", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
 
-                            // Real Android remediation actions
+                            // Deep APK Forensic Scan Button
+                            Button(
+                                onClick = { onDeepScanApp(app.packageName) },
+                                shape = MaterialTheme.shapes.medium,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SentinelColors.SignalBlue,
+                                    contentColor = SentinelColors.BgCanvas
+                                ),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            ) {
+                                Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Quét sâu mã nguồn APK (.dex / .so / IOC)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
@@ -1517,14 +2157,13 @@ private fun AppsLedgerScreen(
                             }
                         }
                     }
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
                 }
             }
         }
     }
 }
 
-// ── TAB 3: FILE SCANNER WORKBENCH ────────────────────────────────────────────
+// ── TAB 3: LIQUID GLASS APK FORENSIC SCANNER WORKBENCH ───────────────────────
 @Composable
 private fun ScannerWorkbenchScreen(
     result: FileScanResult?,
@@ -1536,9 +2175,15 @@ private fun ScannerWorkbenchScreen(
     isUpdatingIoc: Boolean,
     iocStatusMsg: String?,
     onUpdateIocRules: () -> Unit,
+    isUpdatingBloom: Boolean,
+    bloomStatusMsg: String?,
+    onUpdateBloomDb: () -> Unit,
     agentReport: AgentReport?,
     agentSteps: List<AgentStep>,
     isAgentRunning: Boolean,
+    aiQaAnswer: Pair<String, String>?,
+    isAskingAi: Boolean,
+    onAskAiQuestion: (String) -> Unit,
     onPickFile: () -> Unit,
     onCheckVt: () -> Unit,
     onAnalyzeWithAi: () -> Unit,
@@ -1547,106 +2192,120 @@ private fun ScannerWorkbenchScreen(
     val context = LocalContext.current
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.lg)
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
     ) {
         item {
-            Text("Quét APK trước khi cài", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
-            Spacer(Modifier.height(SentinelSpacing.xs))
-            Text(
-                text = "Phân tích tĩnh SHA-256, Entropy, $iocRuleCount luật IOC kiểu YARA (.dex/.so) và payload ẩn.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SentinelColors.TextSecondary
-            )
-            Spacer(Modifier.height(SentinelSpacing.lg))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .liquidGlassSurface(
-                        shape = MaterialTheme.shapes.large,
-                        accentTint = SentinelColors.SignalEmerald,
-                        topAlpha = 0.16f,
-                        bottomAlpha = 0.05f,
-                        strongRim = true
-                    )
-                    .clickable(enabled = !isScanning, onClick = onPickFile)
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = SentinelColors.SignalEmerald,
+                strongRim = true
             ) {
-                if (isScanning) {
-                    LaserScanOverlay(
-                        color = SentinelColors.SignalEmerald,
-                        modifier = Modifier.matchParentSize()
-                    )
-                }
-                Column(
+                Text("Phân tích tĩnh APK & Archive", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                Text(
+                    text = "Soi cấu trúc DEX/SO, phát hiện Packer (Jiagu/SecNeo/Legu), $iocRuleCount luật YARA IOC, OWASP MASTG v2 và Bloom Hash O(k).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SentinelColors.TextSecondary
+                )
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(SentinelSpacing.xl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FileOpen,
-                        contentDescription = null,
-                        tint = SentinelColors.SignalEmerald,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(
-                        text = if (isScanning) "Đang quét laser & phân tích..." else "Chọn file .apk hoặc archive",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SentinelColors.TextPrimary
-                    )
-                    Text(
-                        text = "Chạm để mở trình chọn file Android",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(SentinelSpacing.md))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "$iocRuleCount luật IOC • ${dbStats.signatureCount} hash cục bộ (Bloom O(k))",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = SentinelColors.TextPrimary
-                    )
-                    Text(
-                        text = "DB ngoại tuyến: ${"%.2f".format(dbStats.totalOfflineBytes() / (1024.0 * 1024.0))} MB • IOC: $iocRulesUpdated",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-                Spacer(Modifier.width(SentinelSpacing.sm))
-                OutlinedButton(
-                    onClick = onUpdateIocRules,
-                    enabled = !isUpdatingIoc,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.heightIn(min = 44.dp)
-                ) {
-                    if (isUpdatingIoc) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = SentinelColors.SignalEmerald
+                        .liquidGlassSurface(
+                            shape = RoundedCornerShape(20.dp),
+                            accentTint = SentinelColors.SignalEmerald,
+                            topAlpha = 0.20f,
+                            bottomAlpha = 0.06f,
+                            strongRim = true
                         )
-                    } else {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        .clickable(enabled = !isScanning, onClick = onPickFile)
+                ) {
+                    if (isScanning) {
+                        LaserScanOverlay(
+                            color = SentinelColors.SignalEmerald,
+                            modifier = Modifier.matchParentSize()
+                        )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isUpdatingIoc) "Đang tải" else "Cập nhật IOC", style = MaterialTheme.typography.labelMedium)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(SentinelSpacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FileOpen,
+                            contentDescription = null,
+                            tint = SentinelColors.SignalEmerald,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = if (isScanning) "Đang quét laser & giải phẫu nhị phân..." else "Chọn file .apk hoặc archive",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SentinelColors.TextPrimary
+                        )
+                        Text(
+                            text = "Hoặc chọn 'Quét sâu mã nguồn APK' từ tab Ứng dụng",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SentinelColors.TextSecondary
+                        )
+                    }
                 }
-            }
-            iocStatusMsg?.let { msg ->
-                Spacer(Modifier.height(SentinelSpacing.xs))
-                Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
+
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+
+                Text(
+                    text = "$iocRuleCount luật IOC • ${dbStats.signatureCount} hash cục bộ (Bloom O(k))",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = SentinelColors.TextPrimary
+                )
+                Text(
+                    text = "DB ngoại tuyến: ${"%.2f".format(dbStats.totalOfflineBytes() / (1024.0 * 1024.0))} MB • IOC: $iocRulesUpdated",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = SentinelColors.TextSecondary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+                ) {
+                    OutlinedButton(
+                        onClick = onUpdateIocRules,
+                        enabled = !isUpdatingIoc,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        if (isUpdatingIoc) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = SentinelColors.SignalEmerald)
+                        } else {
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isUpdatingIoc) "Đang tải" else "Đồng bộ IOC", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onUpdateBloomDb,
+                        enabled = !isUpdatingBloom,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        if (isUpdatingBloom) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = SentinelColors.SignalBlue)
+                        } else {
+                            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isUpdatingBloom) "Đang tải" else "Tải Bloom DB", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                iocStatusMsg?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
+                }
+                bloomStatusMsg?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+                }
             }
         }
 
@@ -1658,8 +2317,14 @@ private fun ScannerWorkbenchScreen(
             }
         } else if (result != null) {
             val color = riskColor(result.riskLevel)
+
+            // Verdict & Entropy Glass Card
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)) {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    accentTint = color,
+                    strongRim = true
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1668,22 +2333,15 @@ private fun ScannerWorkbenchScreen(
                         Column(Modifier.weight(1f)) {
                             Text(result.fileName, style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                text = "${result.riskLevel.label} • ${result.fileSizeBytes / 1024} KB",
+                                text = "${result.riskLevel.label} • ${result.fileSizeBytes / 1024} KB" +
+                                    (if (result.dexCount > 0) " • ${result.dexCount} DEX" else ""),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = color
                             )
                         }
-                        Text(
-                            text = "${result.riskScore}/100",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontFamily = FontFamily.Monospace,
-                            color = color
-                        )
+                        Spacer(Modifier.width(8.dp))
+                        LiquidGlassPill(text = "${result.riskScore}/100", color = color)
                     }
-
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
-                    EntropyGauge(entropy = result.entropy)
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
 
                     result.signatureHit?.let { hit ->
                         Box(
@@ -1697,7 +2355,7 @@ private fun ScannerWorkbenchScreen(
                                 .padding(SentinelSpacing.md)
                         ) {
                             Text(
-                                text = "PHÁT HIỆN CHỮ KÝ: $hit",
+                                text = "PHÁT HIỆN CHỮ KÝ MÃ ĐỘC: $hit",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = SentinelColors.SignalRed
@@ -1705,9 +2363,56 @@ private fun ScannerWorkbenchScreen(
                         }
                     }
 
+                    result.packerDetected?.let { packer ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlassSurface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    accentTint = SentinelColors.SignalAmber,
+                                    strongRim = true
+                                )
+                                .padding(SentinelSpacing.md)
+                        ) {
+                            Text(
+                                text = "PHÁT HIỆN TRÌNH ĐÓNG GÓI MÃ: $packer",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SentinelColors.SignalAmber
+                            )
+                        }
+                    }
+
+                    EntropyGauge(entropy = result.entropy)
+                }
+            }
+
+            // Binary Structure, Manifest Forensics & Hashes Glass Card
+            item {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    accentTint = SentinelColors.SignalBlue
+                ) {
+                    Text("CẤU TRÚC NHỊ PHÂN & CHỮ KÝ BĂM", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
                     if (result.packageName != null) {
                         KeyValueMonoRow("Package", "${result.packageName} (${result.versionName})")
                     }
+                    if (result.nativeLibs.isNotEmpty()) {
+                        KeyValueMonoRow("Thư viện Native (.so)", result.nativeLibs.take(10).joinToString(", "))
+                    }
+                    if (result.manifestFlags.isNotEmpty()) {
+                        HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                        result.manifestFlags.forEach { flag ->
+                            val flagColor = when {
+                                flag.startsWith("Rủi ro") || flag.startsWith("Cảnh báo") -> SentinelColors.SignalAmber
+                                flag.contains("hợp lệ") -> SentinelColors.SignalEmerald
+                                else -> SentinelColors.TextSecondary
+                            }
+                            Text("• $flag", style = MaterialTheme.typography.labelMedium, color = flagColor)
+                        }
+                    }
+                    HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                    KeyValueMonoRow("MD5", result.md5)
                     KeyValueMonoRow("SHA-1", result.sha1)
                     Row(
                         modifier = Modifier
@@ -1718,7 +2423,7 @@ private fun ScannerWorkbenchScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("SHA-256", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                            Text("SHA-256 (chạm để chép)", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
                             Text(result.sha256, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.TextPrimary)
                         }
                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép SHA-256", tint = SentinelColors.SignalBlue, modifier = Modifier.size(18.dp))
@@ -1728,7 +2433,7 @@ private fun ScannerWorkbenchScreen(
                         onClick = onCheckVt,
                         enabled = !isCheckingVt,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
                     ) {
                         Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -1738,59 +2443,85 @@ private fun ScannerWorkbenchScreen(
                     result.virusTotalSummary?.let { summary ->
                         Text(summary, style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalBlue)
                     }
-
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
-                    AiAgentSection(
-                        report = agentReport,
-                        steps = agentSteps,
-                        isRunning = isAgentRunning,
-                        buttonLabel = "Nhờ AI Agent phân tích file này",
-                        onRun = onAnalyzeWithAi,
-                        onAction = onExecuteAgentAction
-                    )
                 }
+            }
+
+            // AI Agent File Reasoning
+            item {
+                AiAgentSection(
+                    report = agentReport,
+                    steps = agentSteps,
+                    isRunning = isAgentRunning,
+                    aiQaAnswer = aiQaAnswer,
+                    isAskingAi = isAskingAi,
+                    onAskAiQuestion = onAskAiQuestion,
+                    buttonLabel = "Nhờ AI Agent 2.0 giám định sâu file này",
+                    onRun = onAnalyzeWithAi,
+                    onAction = onExecuteAgentAction
+                )
             }
 
             if (result.suspiciousEntries.isNotEmpty() || result.iocFindings.isNotEmpty()) {
                 item {
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
-                    Spacer(Modifier.height(SentinelSpacing.sm))
-                    Text("DẤU HIỆU IOC PHÁT HIỆN (${result.suspiciousEntries.size + result.iocFindings.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
-                    Spacer(Modifier.height(SentinelSpacing.sm))
-                    result.suspiciousEntries.forEach {
-                        Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalRed)
-                    }
-                    result.iocFindings.forEach {
-                        Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accentTint = SentinelColors.SignalAmber
+                    ) {
+                        Text(
+                            "DẤU HIỆU IOC & PAYLOAD PHÁT HIỆN (${result.suspiciousEntries.size + result.iocFindings.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.SignalAmber
+                        )
+                        result.suspiciousEntries.forEach {
+                            Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.SignalRed)
+                        }
+                        result.iocFindings.forEach {
+                            Text("• $it", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
+                        }
                     }
                 }
             }
 
             if (result.owaspFindings.isNotEmpty()) {
                 item {
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
-                    Spacer(Modifier.height(SentinelSpacing.sm))
-                    Text("OWASP MASTG V2.0.0 (${result.owaspFindings.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalBlue)
-                    Spacer(Modifier.height(SentinelSpacing.sm))
-                    result.owaspFindings.forEach { f ->
-                        Text("• $f", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accentTint = SentinelColors.SignalBlue
+                    ) {
+                        Text(
+                            "OWASP MASTG V2.0.0 (${result.owaspFindings.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.SignalBlue
+                        )
+                        result.owaspFindings.forEach { f ->
+                            Text("• $f", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextPrimary)
+                        }
                     }
                 }
             }
 
             if (result.declaredPermissions.isNotEmpty()) {
                 item {
-                    HorizontalDivider(color = SentinelColors.DividerHairline)
-                    Spacer(Modifier.height(SentinelSpacing.sm))
-                    Text("QUYỀN KHAI BÁO (${result.declaredPermissions.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-                    Spacer(Modifier.height(SentinelSpacing.sm))
-                    result.declaredPermissions.take(25).forEach { p ->
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accentTint = SentinelColors.TextSecondary
+                    ) {
                         Text(
-                            text = p.removePrefix("android.permission."),
+                            "QUYỀN KHAI BÁO (${result.declaredPermissions.size})",
                             style = MaterialTheme.typography.labelMedium,
                             fontFamily = FontFamily.Monospace,
                             color = SentinelColors.TextSecondary
                         )
+                        result.declaredPermissions.take(30).forEach { p ->
+                            Text(
+                                text = p.removePrefix("android.permission."),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = SentinelColors.TextSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -1835,14 +2566,14 @@ private fun EntropyGauge(entropy: Double) {
                 .height(10.dp)
         ) {
             drawRoundRect(
-                color = SentinelColors.SurfaceElevated,
+                color = SentinelColors.GlassRimSoft,
                 size = size,
-                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
             )
             drawRoundRect(
                 color = barColor,
                 size = Size(size.width * ratio, size.height),
-                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
             )
             val thresholdX = size.width * (7.65f / 8.0f)
             drawLine(
@@ -1863,7 +2594,7 @@ private fun KeyValueMonoRow(label: String, value: String) {
     }
 }
 
-// ── TAB 4: SYSTEM POSTURE CHECKLIST & SETTINGS ───────────────────────────────
+// ── TAB 4: LIQUID GLASS SYSTEM POSTURE & ENGINE SETTINGS ─────────────────────
 @Composable
 private fun SystemChecklistScreen(
     report: PostureReport,
@@ -1875,150 +2606,156 @@ private fun SystemChecklistScreen(
     var savedMsg by remember { mutableStateOf(false) }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
     ) {
         item {
-            Row(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                accentTint = if (report.score >= 80) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                strongRim = true
             ) {
-                Column {
-                    Text("Hệ thống", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
-                    Text(
-                        text = "Điểm tư thế thiết bị: ${report.score}/100",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Kiểm tra lại", tint = SentinelColors.SignalEmerald)
-                }
-            }
-            Spacer(Modifier.height(SentinelSpacing.md))
-            Text("KIỂM TRA AN NINH THIẾT BỊ", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-            Spacer(Modifier.height(SentinelSpacing.xs))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-        }
-
-        items(report.checks, key = { it.title }) { item ->
-            val color = if (item.passed) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = SentinelSpacing.md),
-                verticalAlignment = Alignment.Top
-            ) {
-                Icon(
-                    imageVector = if (item.passed) Icons.Rounded.Check else Icons.Rounded.WarningAmber,
-                    contentDescription = if (item.passed) "Đạt" else "Cảnh báo",
-                    tint = color,
-                    modifier = Modifier.size(18.dp).padding(top = 2.dp)
-                )
-                Spacer(Modifier.width(SentinelSpacing.md))
-                Column(Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = SentinelColors.TextPrimary, modifier = Modifier.weight(1f))
-                        Text(item.status, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = FontFamily.Monospace)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Hệ thống & Tư thế bảo mật", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                        Text(
+                            text = "Điểm tư thế 11 lớp: ${report.score}/100",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = SentinelColors.SignalEmerald
+                        )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Kiểm tra lại", tint = SentinelColors.SignalEmerald)
+                    }
+                }
+
+                report.checks.forEachIndexed { idx, item ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                    }
+                    val color = if (item.passed) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = if (item.passed) Icons.Rounded.Check else Icons.Rounded.WarningAmber,
+                            contentDescription = if (item.passed) "Đạt" else "Cảnh báo",
+                            tint = color,
+                            modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                        )
+                        Spacer(Modifier.width(SentinelSpacing.sm))
+                        Column(Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = SentinelColors.TextPrimary, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(6.dp))
+                                Text(item.status, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = FontFamily.Monospace)
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                        }
+                    }
                 }
             }
-            HorizontalDivider(color = SentinelColors.DividerHairline)
         }
 
         item {
-            Spacer(Modifier.height(SentinelSpacing.xl))
-            Text("CẤU HÌNH VIRUSTOTAL API", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            OutlinedTextField(
-                value = apiKey,
-                onValueChange = {
-                    apiKey = it
-                    savedMsg = false
-                },
-                label = { Text("API Key (tùy chọn)", style = MaterialTheme.typography.labelMedium) },
-                singleLine = true,
-                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    IconButton(onClick = { showKey = !showKey }) {
-                        Icon(
-                            imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = if (showKey) "Ẩn API Key" else "Hiện API Key",
-                            tint = SentinelColors.TextSecondary
-                        )
-                    }
-                },
-                shape = MaterialTheme.shapes.medium,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = SentinelColors.SignalEmerald,
-                    unfocusedBorderColor = SentinelColors.DividerHairline,
-                    focusedTextColor = SentinelColors.TextPrimary,
-                    unfocusedTextColor = SentinelColors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(SentinelSpacing.sm))
-            Button(
-                onClick = {
-                    prefs.virusTotalApiKey = apiKey
-                    savedMsg = true
-                },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            ) {
-                Text("Lưu API Key cục bộ")
-            }
-            if (savedMsg) {
-                Spacer(Modifier.height(SentinelSpacing.xs))
-                Text("Đã lưu khóa an toàn trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
-            }
-
-            Spacer(Modifier.height(SentinelSpacing.xl))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.lg))
             GeminiConfigSection(prefs = prefs)
-            Spacer(Modifier.height(SentinelSpacing.xl))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.lg))
+        }
+
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = SentinelColors.SignalEmerald
+            ) {
+                Text("CẤU HÌNH VIRUSTOTAL API", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalEmerald)
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = {
+                        apiKey = it
+                        savedMsg = false
+                    },
+                    label = { Text("VirusTotal API Key (tùy chọn)", style = MaterialTheme.typography.labelMedium) },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (showKey) "Ẩn API Key" else "Hiện API Key",
+                                tint = SentinelColors.TextSecondary
+                            )
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = glassTextFieldColors(SentinelColors.SignalEmerald),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        prefs.virusTotalApiKey = apiKey
+                        savedMsg = true
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                ) {
+                    Text("Lưu VirusTotal API Key cục bộ")
+                }
+                if (savedMsg) {
+                    Text("Đã lưu khóa an toàn trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+                }
+            }
+        }
+
+        item {
             RemoteIocConfigSection(prefs = prefs)
-            Spacer(Modifier.height(SentinelSpacing.xl))
-            HorizontalDivider(color = SentinelColors.DividerHairline)
-            Spacer(Modifier.height(SentinelSpacing.lg))
+        }
+
+        item {
             AppUpdateSection()
         }
     }
 }
 
+// ── AI SECURITY AGENT 2.0 (MITRE ATT&CK + INTERACTIVE Q&A) ───────────────────
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiAgentSection(
     report: AgentReport?,
     steps: List<AgentStep>,
     isRunning: Boolean,
+    aiQaAnswer: Pair<String, String>?,
+    isAskingAi: Boolean,
+    onAskAiQuestion: (String) -> Unit,
     buttonLabel: String,
     onRun: () -> Unit,
     onAction: (AgentAction) -> Unit
 ) {
+    var questionText by rememberSaveable { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlassSurface(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(24.dp),
                 accentTint = SentinelColors.SignalBlue,
-                topAlpha = 0.15f,
+                topAlpha = 0.17f,
                 bottomAlpha = 0.05f,
                 strongRim = true
             )
-            .glassShimmer(active = isRunning, durationMs = 2200, intensity = 0.12f)
+            .glassShimmer(active = isRunning || isAskingAi, durationMs = 2200, intensity = 0.12f)
             .animateContentSize(animationSpec = tween(durationMillis = 260))
-            .padding(SentinelSpacing.md),
+            .padding(SentinelSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
     ) {
         Row(
@@ -2037,20 +2774,15 @@ private fun AiAgentSection(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "AI SECURITY AGENT",
+                    text = "AI SECURITY AGENT 2.0",
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
                     color = SentinelColors.SignalBlue,
                     fontFamily = FontFamily.Monospace
                 )
             }
             if (report != null) {
-                Text(
-                    text = report.engineMode,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SentinelColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                LiquidGlassPill(text = report.engineMode, color = SentinelColors.SignalBlue)
             }
         }
 
@@ -2073,7 +2805,7 @@ private fun AiAgentSection(
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isRunning) "Agent đang quét & suy luận..." else buttonLabel,
+                text = if (isRunning) "Agent đang đối chiếu đa tầng & MITRE..." else buttonLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -2113,7 +2845,7 @@ private fun AiAgentSection(
 
         if (report != null) {
             val verdictColor = riskColor(report.threatLevel)
-            HorizontalDivider(color = SentinelColors.DividerHairline)
+            HorizontalDivider(color = SentinelColors.GlassRimSoft)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2134,6 +2866,18 @@ private fun AiAgentSection(
                     color = SentinelColors.TextSecondary
                 )
             }
+
+            if (report.mitreTechniques.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    report.mitreTechniques.forEach { tag ->
+                        LiquidGlassPill(text = tag, color = SentinelColors.SignalAmber)
+                    }
+                }
+            }
+
             Text(
                 text = report.summary,
                 style = MaterialTheme.typography.bodyMedium,
@@ -2166,6 +2910,96 @@ private fun AiAgentSection(
                 }
             }
         }
+
+        // Interactive AI Security Q&A Bar
+        HorizontalDivider(color = SentinelColors.GlassRimSoft)
+        Text(
+            text = "Hỏi nhanh AI Chuyên gia (hoạt động cả Online & Offline):",
+            style = MaterialTheme.typography.labelMedium,
+            color = SentinelColors.TextSecondary
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                "Kiểm tra nguy cơ lộ OTP ngân hàng?",
+                "Tối ưu chặn quảng cáo & DoH?",
+                "Đánh giá rủi ro cao nhất trên máy?"
+            ).forEach { quickPrompt ->
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        questionText = quickPrompt
+                        onAskAiQuestion(quickPrompt)
+                    },
+                    label = { Text(quickPrompt, style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+        ) {
+            OutlinedTextField(
+                value = questionText,
+                onValueChange = { questionText = it },
+                placeholder = { Text("Hỏi về app nghi ngờ, domain DNS, file APK...", style = MaterialTheme.typography.bodyMedium) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = glassTextFieldColors(SentinelColors.SignalBlue),
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = {
+                    if (questionText.isNotBlank()) {
+                        onAskAiQuestion(questionText)
+                    }
+                },
+                enabled = !isAskingAi && questionText.isNotBlank(),
+                modifier = Modifier
+                    .size(48.dp)
+                    .liquidGlassSurface(
+                        shape = RoundedCornerShape(14.dp),
+                        accentTint = SentinelColors.SignalBlue,
+                        strongRim = true
+                    )
+            ) {
+                if (isAskingAi) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = SentinelColors.SignalBlue)
+                } else {
+                    Icon(Icons.Rounded.Send, contentDescription = "Gửi câu hỏi cho AI", tint = SentinelColors.SignalBlue, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        aiQaAnswer?.let { (engine, reply) ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(
+                        shape = RoundedCornerShape(16.dp),
+                        accentTint = SentinelColors.SignalEmerald,
+                        topAlpha = 0.13f,
+                        strongRim = false
+                    )
+                    .padding(SentinelSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Trả lời từ $engine",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = SentinelColors.SignalEmerald
+                )
+                Text(
+                    text = reply,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SentinelColors.TextPrimary
+                )
+            }
+        }
     }
 }
 
@@ -2173,22 +3007,44 @@ private fun AiAgentSection(
 @Composable
 private fun GeminiConfigSection(prefs: SentinelPrefs) {
     var geminiKey by remember { mutableStateOf(prefs.geminiApiKey) }
+    var selectedModel by remember { mutableStateOf(prefs.geminiModel) }
     var thinkingLevel by remember { mutableStateOf(prefs.geminiThinkingLevel) }
     var showGeminiKey by remember { mutableStateOf(false) }
     var savedGemini by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
-        Text("CẤU HÌNH GEMINI AI AGENT API", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentTint = SentinelColors.SignalBlue
+    ) {
+        Text("CẤU HÌNH GEMINI AI AGENT 2.0", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalBlue)
         Text(
-            text = "Tùy chọn: để trống vẫn chạy Offline Expert Agent cục bộ. Khi nhập key, app dùng ${SentinelPrefs.DEFAULT_GEMINI_MODEL} với mức suy luận $thinkingLevel.",
+            text = "Để trống vẫn chạy Offline Expert 2.0 + MITRE ATT&CK cục bộ. Khi nhập key, tự động fallback nếu model bị giới hạn.",
             style = MaterialTheme.typography.labelMedium,
             color = SentinelColors.TextSecondary
         )
+        Text("Mô hình AI:", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
         ) {
-            listOf("low" to "Nhanh (low)", "medium" to "Cân bằng (medium)", "high" to "Suy luận cao (high)").forEach { (level, label) ->
+            SentinelPrefs.GEMINI_MODELS.forEach { (modelId, label) ->
+                FilterChip(
+                    selected = selectedModel == modelId,
+                    onClick = {
+                        selectedModel = modelId
+                        prefs.geminiModel = modelId
+                    },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                    colors = sentinelChipColors()
+                )
+            }
+        }
+        Text("Mức độ suy luận (Thinking):", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+        ) {
+            listOf("low" to "Nhanh (low)", "medium" to "Cân bằng (medium)", "high" to "Chuyên sâu (high)").forEach { (level, label) ->
                 FilterChip(
                     selected = thinkingLevel == level,
                     onClick = {
@@ -2219,18 +3075,13 @@ private fun GeminiConfigSection(prefs: SentinelPrefs) {
                 }
             },
             shape = MaterialTheme.shapes.medium,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = SentinelColors.SignalBlue,
-                unfocusedBorderColor = SentinelColors.DividerHairline,
-                focusedTextColor = SentinelColors.TextPrimary,
-                unfocusedTextColor = SentinelColors.TextPrimary
-            ),
+            colors = glassTextFieldColors(SentinelColors.SignalBlue),
             modifier = Modifier.fillMaxWidth()
         )
         Button(
             onClick = {
                 prefs.geminiApiKey = geminiKey
-                prefs.geminiModel = SentinelPrefs.DEFAULT_GEMINI_MODEL
+                prefs.geminiModel = selectedModel
                 prefs.geminiThinkingLevel = thinkingLevel
                 savedGemini = true
             },
@@ -2239,12 +3090,12 @@ private fun GeminiConfigSection(prefs: SentinelPrefs) {
                 containerColor = SentinelColors.SignalBlue,
                 contentColor = SentinelColors.BgCanvas
             ),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
         ) {
-            Text("Lưu Gemini API Key cục bộ")
+            Text("Lưu cấu hình AI Agent")
         }
         if (savedGemini) {
-            Text("Đã lưu Gemini API Key trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+            Text("Đã lưu cấu hình Gemini AI Agent trên thiết bị.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
     }
 }
@@ -2254,10 +3105,13 @@ private fun RemoteIocConfigSection(prefs: SentinelPrefs) {
     var url by remember { mutableStateOf(prefs.iocRulesUrl) }
     var savedUrl by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
-        Text("NGUỒN REMOTE IOC RULES (KHÔNG CẦN BUILD APK)", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentTint = SentinelColors.SignalEmerald
+    ) {
+        Text("NGUỒN REMOTE IOC RULES", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalEmerald)
         Text(
-            text = "Sửa file ioc_rules.json trực tiếp trên GitHub web để app tự tải luật quét mới về.",
+            text = "Cập nhật luật quét YARA IOC từ xa qua JSON mà không cần cài lại ứng dụng.",
             style = MaterialTheme.typography.labelMedium,
             color = SentinelColors.TextSecondary
         )
@@ -2270,12 +3124,7 @@ private fun RemoteIocConfigSection(prefs: SentinelPrefs) {
             label = { Text("HTTPS URL file ioc_rules.json", style = MaterialTheme.typography.labelMedium) },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = SentinelColors.SignalEmerald,
-                unfocusedBorderColor = SentinelColors.DividerHairline,
-                focusedTextColor = SentinelColors.TextPrimary,
-                unfocusedTextColor = SentinelColors.TextPrimary
-            ),
+            colors = glassTextFieldColors(SentinelColors.SignalEmerald),
             modifier = Modifier.fillMaxWidth()
         )
         Button(
@@ -2284,7 +3133,7 @@ private fun RemoteIocConfigSection(prefs: SentinelPrefs) {
                 savedUrl = true
             },
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
         ) {
             Text("Lưu URL Remote IOC")
         }
@@ -2308,7 +3157,10 @@ private fun AppUpdateSection() {
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)) {
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentTint = SentinelColors.SignalBlue
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2317,14 +3169,10 @@ private fun AppUpdateSection() {
             Text(
                 "CẬP NHẬT ỨNG DỤNG (GITHUB)",
                 style = MaterialTheme.typography.labelMedium,
-                color = SentinelColors.TextSecondary
-            )
-            Text(
-                "v$currentVersion",
-                style = MaterialTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
                 color = SentinelColors.SignalBlue
             )
+            LiquidGlassPill(text = "v$currentVersion", color = SentinelColors.SignalEmerald)
         }
 
         OutlinedButton(
@@ -2358,7 +3206,7 @@ private fun AppUpdateSection() {
             },
             enabled = !isChecking && !isDownloading,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
         ) {
             if (isChecking) {
                 CircularProgressIndicator(
@@ -2387,7 +3235,7 @@ private fun AppUpdateSection() {
                     .liquidGlassSurface(
                         shape = MaterialTheme.shapes.medium,
                         accentTint = SentinelColors.SignalEmerald,
-                        topAlpha = 0.14f,
+                        topAlpha = 0.16f,
                         bottomAlpha = 0.05f,
                         strongRim = true
                     )
@@ -2471,7 +3319,7 @@ private fun AppUpdateSection() {
                     },
                     enabled = !isDownloading,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
                 ) {
                     Text(
                         if (readyApk != null && readyApk.exists()) {
@@ -2511,18 +3359,33 @@ private fun AppUpdateSection() {
 }
 
 @Composable
+private fun glassTextFieldColors(accent: Color = SentinelColors.SignalEmerald) =
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = SentinelColors.GlassInputFill,
+        unfocusedContainerColor = SentinelColors.GlassInputFill,
+        focusedBorderColor = accent,
+        unfocusedBorderColor = SentinelColors.GlassRimMid,
+        focusedTextColor = SentinelColors.TextPrimary,
+        unfocusedTextColor = SentinelColors.TextPrimary,
+        focusedLabelColor = accent,
+        unfocusedLabelColor = SentinelColors.TextSecondary,
+        focusedPlaceholderColor = SentinelColors.TextSecondary,
+        unfocusedPlaceholderColor = SentinelColors.TextSecondary
+    )
+
+@Composable
 private fun sentinelSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = SentinelColors.OnSignalEmerald,
     checkedTrackColor = SentinelColors.SignalEmerald,
     uncheckedThumbColor = SentinelColors.TextSecondary,
-    uncheckedTrackColor = SentinelColors.SurfaceElevated,
-    uncheckedBorderColor = SentinelColors.DividerHairline
+    uncheckedTrackColor = SentinelColors.GlassInputFill,
+    uncheckedBorderColor = SentinelColors.GlassRimMid
 )
 
 @Composable
 private fun sentinelChipColors() = FilterChipDefaults.filterChipColors(
-    containerColor = SentinelColors.SurfaceBar,
-    selectedContainerColor = SentinelColors.SignalEmerald.copy(alpha = 0.16f),
+    containerColor = SentinelColors.GlassInputFill,
+    selectedContainerColor = SentinelColors.SignalEmerald.copy(alpha = 0.22f),
     selectedLabelColor = SentinelColors.SignalEmerald,
     labelColor = SentinelColors.TextSecondary
 )
@@ -2581,10 +3444,12 @@ private fun buildJsonReport(
     root.put("version", BuildConfig.VERSION_NAME)
     root.put("posture_score", posture.score)
     root.put("vpn_running", fw.isRunning)
+    root.put("ipv6_dual_stack", fw.ipv6Active)
     root.put("doh_enabled", dohEnabled)
     root.put("adblock_enabled", adBlockEnabled)
     root.put("adblock_feed_domains", adBlockDomainCount)
     root.put("doh_ok_count", dohStats.successCount)
+    root.put("doh_avg_latency_ms", dohStats.avgLatencyMs)
     root.put("doh_fallback_count", dohStats.fallbackCount)
     root.put("doh_circuit_open", DoHResolver.isCircuitOpen())
     root.put("dns_cache_hits", cacheStats.hits)
@@ -2612,7 +3477,7 @@ private fun buildJsonReport(
     return root.toString(2)
 }
 
-
+// ── FROSTED LIQUID GLASS UPDATE MODAL ────────────────────────────────────────
 @Composable
 private fun AppUpdateDialog(
     info: UpdateInfo,
@@ -2633,12 +3498,15 @@ private fun AppUpdateDialog(
         "APK"
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
-        containerColor = SentinelColors.SurfaceElevated,
-        titleContentColor = SentinelColors.TextPrimary,
-        textContentColor = SentinelColors.TextSecondary,
-        title = {
+    Dialog(onDismissRequest = { if (!isDownloading) onDismiss() }) {
+        LiquidGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentTint = SentinelColors.SignalEmerald,
+            strongRim = true,
+            shape = RoundedCornerShape(26.dp),
+            contentPadding = PaddingValues(SentinelSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2651,60 +3519,53 @@ private fun AppUpdateDialog(
                 Text(
                     text = "Có bản mới v${info.latestVersion}",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = SentinelColors.TextPrimary
                 )
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)) {
+
+            Text(
+                text = "Hiện tại: v${info.currentVersion} -> Mới: v${info.latestVersion} ($sizeMb)",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                color = SentinelColors.SignalEmerald
+            )
+
+            Text(
+                text = if (info.releaseNotes.isNotBlank()) {
+                    info.releaseNotes
+                } else {
+                    "Bấm 'Cập nhật ngay' để tải ngầm, kiểm tra SHA-256 và cài đè trực tiếp."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = SentinelColors.TextSecondary,
+                maxLines = 6,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (isDownloading) {
+                LinearProgressIndicator(
+                    progress = { downloadProgress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = SentinelColors.SignalEmerald,
+                    trackColor = SentinelColors.GlassRimSoft
+                )
                 Text(
-                    text = "Phiên bản hiện tại: v${info.currentVersion} → Mới: v${info.latestVersion} ($sizeMb)",
+                    text = "Đang tải & xác thực SHA-256: $downloadProgress%",
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = FontFamily.Monospace,
-                    color = SentinelColors.SignalEmerald
+                    color = SentinelColors.TextSecondary
                 )
-                if (info.releaseNotes.isNotBlank()) {
-                    Text(
-                        text = info.releaseNotes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SentinelColors.TextSecondary,
-                        maxLines = 6,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                } else {
-                    Text(
-                        text = "Bấm 'Cập nhật ngay' để tải ngầm, kiểm tra SHA-256 và cài đè trực tiếp không cần mở GitHub.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-
-                if (isDownloading) {
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { downloadProgress / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = SentinelColors.SignalEmerald,
-                        trackColor = SentinelColors.SurfaceBar
-                    )
-                    Text(
-                        text = "Đang tải & xác thực SHA-256: $downloadProgress%",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.TextSecondary
-                    )
-                }
-
-                if (statusText != null) {
-                    Text(
-                        text = statusText!!,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (statusIsError) SentinelColors.SignalRed else SentinelColors.SignalEmerald
-                    )
-                }
             }
-        },
-        confirmButton = {
+
+            if (statusText != null) {
+                Text(
+                    text = statusText!!,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (statusIsError) SentinelColors.SignalRed else SentinelColors.SignalEmerald
+                )
+            }
+
             val readyApk = downloadedApk
             Button(
                 onClick = {
@@ -2743,23 +3604,30 @@ private fun AppUpdateDialog(
                     }
                 },
                 enabled = !isDownloading,
-                colors = ButtonDefaults.buttonColors(containerColor = SentinelColors.SignalEmerald, contentColor = SentinelColors.OnSignalEmerald)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SentinelColors.SignalEmerald,
+                    contentColor = SentinelColors.OnSignalEmerald
+                ),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
             ) {
                 Text(
                     if (readyApk != null && readyApk.exists()) "Cài đặt v${info.latestVersion}"
                     else "Cập nhật ngay"
                 )
             }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
                 TextButton(onClick = onSkipVersion, enabled = !isDownloading) {
                     Text("Bỏ qua bản này", color = SentinelColors.TextSecondary)
                 }
                 TextButton(onClick = onDismiss, enabled = !isDownloading) {
-                    Text("Để sau")
+                    Text("Để sau", color = SentinelColors.TextPrimary)
                 }
             }
         }
-    )
+    }
 }

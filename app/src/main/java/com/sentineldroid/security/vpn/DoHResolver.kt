@@ -16,29 +16,32 @@ data class DohStats(
     val successCount: Int = 0,
     val fallbackCount: Int = 0,
     val lastLatencyMs: Long = 0L,
+    val avgLatencyMs: Long = 0L,
     val lastEndpoint: String = "",
     val lastError: String = ""
 )
 
 /**
- * RFC 8484 DNS-over-HTTPS (DoH) resolver using Android's native HttpsURLConnection
- * with a lock-free circuit breaker and automatic secondary DoH failover.
+ * RFC 8484 DNS-over-HTTPS (DoH) resolver with multi-provider encrypted failover,
+ * lock-free circuit breaker, moving-average latency telemetry, and live DoH benchmark probe.
  */
 object DoHResolver {
-    private const val CONNECT_TIMEOUT_MS = 4_000
-    private const val READ_TIMEOUT_MS = 4_000
+    private const val CONNECT_TIMEOUT_MS = 3_800
+    private const val READ_TIMEOUT_MS = 3_800
     private const val MAX_RESPONSE_BYTES = 4_096
     private const val MIN_DNS_HEADER_BYTES = 12
     private const val DNS_MESSAGE_MIME = "application/dns-message"
-    private const val FALLBACK_DOH_ENDPOINT = "https://security.cloudflare-dns.com/dns-query"
+    private const val FALLBACK_CLOUDFLARE = "https://security.cloudflare-dns.com/dns-query"
+    private const val FALLBACK_QUAD9 = "https://dns.quad9.net/dns-query"
 
     private const val CIRCUIT_FAILURE_THRESHOLD = 3
-    private const val CIRCUIT_COOLDOWN_MS = 30_000L
+    private const val CIRCUIT_COOLDOWN_MS = 25_000L
 
     private val successCounter = AtomicInteger(0)
     private val fallbackCounter = AtomicInteger(0)
     private val consecutiveFailures = AtomicInteger(0)
     private val circuitOpenUntilMs = AtomicLong(0L)
+    private val totalLatencyMs = AtomicLong(0L)
 
     private val _stats = MutableStateFlow(DohStats())
     val stats: StateFlow<DohStats> = _stats.asStateFlow()
@@ -47,19 +50,11 @@ object DoHResolver {
         return nowMs < circuitOpenUntilMs.get()
     }
 
-    /**
-     * Immediately closes the circuit breaker (e.g. when the user switches upstream DNS).
-     */
     fun resetBreaker() {
         consecutiveFailures.set(0)
         circuitOpenUntilMs.set(0L)
     }
 
-    /**
-     * Resolves a raw DNS wire-format query over HTTPS POST (RFC 8484).
-     * Tries the requested endpoint first; if it fails and differs from Cloudflare Security DoH,
-     * fails over once to Cloudflare Security DoH before tripping the circuit breaker.
-     */
     fun resolve(queryPayload: ByteArray, endpointUrl: String): ByteArray? {
         if (queryPayload.size < MIN_DNS_HEADER_BYTES) return null
 
@@ -72,17 +67,11 @@ object DoHResolver {
         val origId0 = queryPayload[0]
         val origId1 = queryPayload[1]
 
-        // RFC 8484 section 4.1 recommends setting transaction ID to 0 for caching/privacy
         val wireQuery = queryPayload.copyOf()
         wireQuery[0] = 0
         wireQuery[1] = 0
 
-        val candidates = if (endpointUrl != FALLBACK_DOH_ENDPOINT) {
-            listOf(endpointUrl, FALLBACK_DOH_ENDPOINT)
-        } else {
-            listOf(endpointUrl)
-        }
-
+        val candidates = buildFailoverChain(endpointUrl)
         var lastErr = ""
         for (url in candidates) {
             val startedAt = System.currentTimeMillis()
@@ -94,12 +83,15 @@ object DoHResolver {
                 consecutiveFailures.set(0)
                 circuitOpenUntilMs.set(0L)
 
-                val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
                 val ok = successCounter.incrementAndGet()
+                val sumLat = totalLatencyMs.addAndGet(elapsed)
+                val avgLat = (sumLat / ok.toLong()).coerceAtLeast(1L)
                 _stats.value = DohStats(
                     successCount = ok,
                     fallbackCount = fallbackCounter.get(),
                     lastLatencyMs = elapsed,
+                    avgLatencyMs = avgLat,
                     lastEndpoint = url,
                     lastError = ""
                 )
@@ -110,6 +102,48 @@ object DoHResolver {
 
         recordFallback(endpointUrl, tripBreaker = true, errorReason = lastErr)
         return null
+    }
+
+    /**
+     * Live RFC 8484 probe sending a wire-format A query for example.com to measure round-trip TLS + DNS latency.
+     */
+    fun benchmarkEndpoint(endpointUrl: String): Pair<Boolean, String> {
+        val cleanUrl = endpointUrl.trim()
+        if (!cleanUrl.startsWith("https://")) {
+            return false to "Endpoint DoH phải bắt đầu bằng https://"
+        }
+        val probeQuery = byteArrayOf(
+            0x00, 0x00, // ID = 0
+            0x01, 0x00, // RD = 1
+            0x00, 0x01, // QDCOUNT = 1
+            0x00, 0x00, // ANCOUNT = 0
+            0x00, 0x00, // NSCOUNT = 0
+            0x00, 0x00, // ARCOUNT = 0
+            0x07, 'e'.code.toByte(), 'x'.code.toByte(), 'a'.code.toByte(),
+            'm'.code.toByte(), 'p'.code.toByte(), 'l'.code.toByte(), 'e'.code.toByte(),
+            0x03, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
+            0x00,
+            0x00, 0x01, // QTYPE = A
+            0x00, 0x01  // QCLASS = IN
+        )
+        val started = System.currentTimeMillis()
+        val (resp, err) = executeDohPost(probeQuery, cleanUrl)
+        val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
+        return if (resp != null) {
+            resetBreaker()
+            val host = try { URL(cleanUrl).host } catch (_: Exception) { cleanUrl }
+            true to "DoH phản hồi tốt: $elapsed ms ($host)"
+        } else {
+            false to "Không kết nối được DoH ($err)"
+        }
+    }
+
+    private fun buildFailoverChain(primary: String): List<String> {
+        val chain = ArrayList<String>(3)
+        chain.add(primary)
+        if (primary != FALLBACK_CLOUDFLARE) chain.add(FALLBACK_CLOUDFLARE)
+        if (primary != FALLBACK_QUAD9 && chain.size < 2) chain.add(FALLBACK_QUAD9)
+        return chain
     }
 
     private fun executeDohPost(wireQuery: ByteArray, endpointUrl: String): Pair<ByteArray?, String> {
@@ -124,7 +158,7 @@ object DoHResolver {
                 setRequestProperty("Content-Type", DNS_MESSAGE_MIME)
                 setRequestProperty("Accept", DNS_MESSAGE_MIME)
                 setRequestProperty("Connection", "keep-alive")
-                setRequestProperty("User-Agent", "SentinelDroid-Android/10.9")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/11.0")
                 setFixedLengthStreamingMode(wireQuery.size)
             }
 
@@ -162,6 +196,7 @@ object DoHResolver {
         fallbackCounter.set(0)
         consecutiveFailures.set(0)
         circuitOpenUntilMs.set(0L)
+        totalLatencyMs.set(0L)
         _stats.value = DohStats()
     }
 

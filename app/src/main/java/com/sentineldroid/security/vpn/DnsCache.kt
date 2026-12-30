@@ -18,14 +18,15 @@ data class DnsCacheStats(
 }
 
 /**
- * Thread-safe LRU, TTL-aware DNS wire-format response cache.
- * Namespaced by upstream server so switching DNS resolvers never serves stale cross-upstream entries.
+ * Thread-safe LRU, TTL-aware DNS wire-format response cache with stale-on-error resilience.
+ * Namespaced by upstream server so switching DNS resolvers never serves cross-upstream entries.
  */
 object DnsCache {
-    private const val MAX_ENTRIES = 512
+    private const val MAX_ENTRIES = 1024
     private const val MIN_TTL_SECONDS = 30L
-    private const val MAX_TTL_SECONDS = 300L
+    private const val MAX_TTL_SECONDS = 600L
     private const val DEFAULT_TTL_SECONDS = 60L
+    private const val STALE_GRACE_MS = 10L * 60L * 1000L
     private const val MIN_DNS_HEADER_BYTES = 12
     private const val MAX_COMPRESSION_JUMPS = 32
 
@@ -46,20 +47,12 @@ object DnsCache {
     private val _stats = MutableStateFlow(DnsCacheStats())
     val stats: StateFlow<DnsCacheStats> = _stats.asStateFlow()
 
-    /**
-     * Builds a stable cache key from normalized domain, DNS QTYPE (e.g. A=1, AAAA=28),
-     * and optional upstream resolver identifier.
-     */
     fun buildKey(domain: String, queryPayload: ByteArray, upstreamId: String = ""): String {
         val qtype = extractQType(queryPayload)
         val cleanDomain = domain.lowercase().trimEnd('.')
         return if (upstreamId.isEmpty()) "$cleanDomain|$qtype" else "$cleanDomain|$qtype|$upstreamId"
     }
 
-    /**
-     * Returns a copy of the cached DNS response with the caller's 2-byte Transaction ID
-     * restored, or null on miss/expiration.
-     */
     fun get(key: String, queryPayload: ByteArray): ByteArray? {
         if (queryPayload.size < MIN_DNS_HEADER_BYTES) return null
         val now = System.currentTimeMillis()
@@ -68,7 +61,9 @@ object DnsCache {
             if (entry == null) {
                 null
             } else if (now >= entry.expiresAtMs) {
-                map.remove(key)
+                if (now >= entry.expiresAtMs + STALE_GRACE_MS) {
+                    map.remove(key)
+                }
                 null
             } else {
                 entry.responseBytes.copyOf()
@@ -88,8 +83,27 @@ object DnsCache {
     }
 
     /**
-     * Caches a valid DNS wire-format response (only NOERROR responses with answers).
+     * Serve-stale fallback used only when both DoH and UDP upstream fail during brief signal handoffs.
      */
+    fun getStale(key: String, queryPayload: ByteArray): ByteArray? {
+        if (queryPayload.size < MIN_DNS_HEADER_BYTES) return null
+        val now = System.currentTimeMillis()
+        val staleBytes: ByteArray? = synchronized(lock) {
+            val entry = map[key]
+            if (entry != null && now < entry.expiresAtMs + STALE_GRACE_MS) {
+                entry.responseBytes.copyOf()
+            } else {
+                if (entry != null) map.remove(key)
+                null
+            }
+        }
+        if (staleBytes != null) {
+            staleBytes[0] = queryPayload[0]
+            staleBytes[1] = queryPayload[1]
+        }
+        return staleBytes
+    }
+
     fun put(key: String, responseBytes: ByteArray) {
         if (responseBytes.size < MIN_DNS_HEADER_BYTES) return
         val rcode = responseBytes[3].toInt() and 0x0F
@@ -165,15 +179,11 @@ object DnsCache {
         var jumps = 0
         while (offset < packet.size && jumps < MAX_COMPRESSION_JUMPS) {
             val len = packet[offset].toInt() and 0xFF
-            if (len == 0) {
-                return offset + 1
-            }
+            if (len == 0) return offset + 1
             if ((len and 0xC0) == 0xC0) {
                 return if (offset + 2 <= packet.size) offset + 2 else null
             }
-            if ((len and 0xC0) != 0) {
-                return null
-            }
+            if ((len and 0xC0) != 0) return null
             offset += 1 + len
             jumps++
         }

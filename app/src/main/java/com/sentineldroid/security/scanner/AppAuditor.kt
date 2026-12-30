@@ -20,6 +20,7 @@ data class AuditedApp(
     val appName: String,
     val packageName: String,
     val versionName: String,
+    val targetSdk: Int = 34,
     val isSystem: Boolean,
     val isSideloaded: Boolean,
     val installer: String,
@@ -35,23 +36,26 @@ object AppAuditor {
     private val permissionWeights = mapOf(
         "android.permission.BIND_ACCESSIBILITY_SERVICE" to Pair(30, "Quyền Trợ năng (Accessibility)"),
         "android.permission.BIND_DEVICE_ADMIN" to Pair(30, "Quản trị thiết bị (Device Admin)"),
+        "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" to Pair(26, "Đọc thông báo ngầm / OTP"),
         "android.permission.SYSTEM_ALERT_WINDOW" to Pair(20, "Vẽ đè màn hình (Overlay)"),
         "android.permission.REQUEST_INSTALL_PACKAGES" to Pair(20, "Tự cài đặt APK khác"),
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" to Pair(20, "Quay màn hình chạy nền"),
+        "android.permission.MANAGE_EXTERNAL_STORAGE" to Pair(18, "Toàn quyền bộ nhớ trong"),
         "android.permission.READ_SMS" to Pair(18, "Đọc tin nhắn SMS"),
         "android.permission.RECEIVE_SMS" to Pair(18, "Chặn tin nhắn SMS"),
         "android.permission.SEND_SMS" to Pair(18, "Gửi tin nhắn SMS"),
         "android.permission.READ_CALL_LOG" to Pair(14, "Đọc lịch sử cuộc gọi"),
-        "android.permission.RECORD_AUDIO" to Pair(12, "Ghi âm micro"),
-        "android.permission.CAMERA" to Pair(8, "Truy cập camera"),
+        "android.permission.PACKAGE_USAGE_STATS" to Pair(14, "Theo dõi app đang mở"),
         "android.permission.ACCESS_BACKGROUND_LOCATION" to Pair(14, "Vị trí chạy nền"),
-        "android.permission.READ_CONTACTS" to Pair(8, "Đọc danh bạ"),
-        "android.permission.PACKAGE_USAGE_STATS" to Pair(14, "Theo dõi app đang mở")
+        "android.permission.RECORD_AUDIO" to Pair(12, "Ghi âm micro"),
+        "android.permission.REQUEST_DELETE_PACKAGES" to Pair(10, "Yêu cầu gỡ app khác"),
+        "android.permission.CAMERA" to Pair(8, "Truy cập camera"),
+        "android.permission.READ_CONTACTS" to Pair(8, "Đọc danh bạ")
     )
 
     private val trustedInstallers = setOf(
         "com.android.vending",
-        "com.google.android.feedback",
-        "com.android.chrome"
+        "com.google.android.feedback"
     )
 
     @Suppress("DEPRECATION")
@@ -74,7 +78,7 @@ object AppAuditor {
             }
 
             val installer = getInstaller(pm, pkg.packageName)
-            val isSideloaded = !isSystem && installer != "com.android.vending" && installer != "Google Play"
+            val isSideloaded = !isSystem && installer != "Google Play"
 
             val requestedPerms = pkg.requestedPermissions?.toList() ?: emptyList()
             val riskyPerms = mutableListOf<String>()
@@ -86,23 +90,48 @@ object AppAuditor {
                 reasons.add("Cài từ nguồn ngoài Play Store ($installer)")
             }
 
+            if (!isSystem && appInfo.targetSdkVersion in 1..27) {
+                score += 12
+                reasons.add("Target SDK cũ (API ${appInfo.targetSdkVersion}) dễ vượt quyền bảo mật mới")
+            }
+
+            if (!isSystem && (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                score += 15
+                reasons.add("Bản build bật cờ debuggable=true")
+            }
+
             for (perm in requestedPerms) {
                 val info = permissionWeights[perm] ?: continue
                 score += info.first
                 riskyPerms.add(info.second)
             }
 
-            // Trojan combination heuristics
             val hasSms = requestedPerms.any { it.contains("SMS") }
             val hasAccessibility = "android.permission.BIND_ACCESSIBILITY_SERVICE" in requestedPerms
+            val hasNotif = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" in requestedPerms
             val hasOverlay = "android.permission.SYSTEM_ALERT_WINDOW" in requestedPerms
-            if (hasAccessibility && (hasSms || hasOverlay)) {
+            if (hasAccessibility && (hasSms || hasOverlay || hasNotif)) {
                 score += 25
-                reasons.add("Tổ hợp quyền giống Banking Trojan / Spyware")
+                reasons.add("Tổ hợp quyền giống Banking Trojan / chiếm đoạt OTP")
+            } else if (hasNotif && isSideloaded) {
+                score += 16
+                reasons.add("App ngoài Play Store có quyền đọc thông báo / OTP")
             }
+
             if (isSideloaded && "android.permission.REQUEST_INSTALL_PACKAGES" in requestedPerms) {
                 score += 15
                 reasons.add("App ngoài có thể tự tải thêm APK (Dropper)")
+            }
+
+            val apkSha = computeFileSha256(appInfo.sourceDir)
+            val certSha = computeCertSha256(pkg)
+
+            if (apkSha.length == 64) {
+                val sigHit = SignatureDbManager.lookup("", "", apkSha)
+                if (sigHit != null) {
+                    score = 100
+                    reasons.add(0, "Khớp chữ ký mã độc: $sigHit")
+                }
             }
 
             val clampedScore = score.coerceIn(0, 100)
@@ -113,14 +142,12 @@ object AppAuditor {
                 else -> RiskLevel.LOW
             }
 
-            val apkSha = computeFileSha256(appInfo.sourceDir)
-            val certSha = computeCertSha256(pkg)
-
             result.add(
                 AuditedApp(
                     appName = appName,
                     packageName = pkg.packageName,
                     versionName = pkg.versionName ?: "N/A",
+                    targetSdk = appInfo.targetSdkVersion,
                     isSystem = isSystem,
                     isSideloaded = isSideloaded,
                     installer = installer,
@@ -146,7 +173,7 @@ object AppAuditor {
             }
             when {
                 raw == null -> "Không rõ / ADB"
-                raw in trustedInstallers && raw == "com.android.vending" -> "Google Play"
+                raw in trustedInstallers -> "Google Play"
                 else -> raw
             }
         } catch (_: Exception) {

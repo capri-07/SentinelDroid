@@ -557,7 +557,7 @@ class SentinelVpnService : VpnService() {
                         val myDeferred = CompletableDeferred<ByteArray?>()
                         inFlightLookups.putIfAbsent(cacheKey, myDeferred)
 
-                        launch(Dispatchers.IO) {
+                        launch(Dispatchers.IO) lookup@{
                             var finalResponse: ByteArray? = null
                             val startedMs = System.currentTimeMillis()
                             try {
@@ -612,7 +612,7 @@ class SentinelVpnService : VpnService() {
                                         }
                                     } catch (_: Exception) {
                                     }
-                                    return@launch
+                                    return@lookup
                                 }
 
                                 if (response != null) {
@@ -642,7 +642,7 @@ class SentinelVpnService : VpnService() {
                                         } catch (_: Exception) {
                                         }
                                         refreshForegroundNotification(force = false)
-                                        return@launch
+                                        return@lookup
                                     }
 
                                     // Post-resolution inspection: True DNS Rebinding & CNAME Cloaking
@@ -670,7 +670,7 @@ class SentinelVpnService : VpnService() {
                                         } catch (_: Exception) {
                                         }
                                         refreshForegroundNotification(force = false)
-                                        return@launch
+                                        return@lookup
                                     }
 
                                     if (protocolLabel != "STALE-CACHE") {

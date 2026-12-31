@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -376,7 +376,7 @@ fun AiAgentPanel(
                 if (isAskingAi) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = SentinelColors.SignalViolet)
                 } else {
-                    Icon(Icons.Rounded.Send, contentDescription = "Gửi câu hỏi cho AI", tint = SentinelColors.SignalViolet, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Gửi câu hỏi cho AI", tint = SentinelColors.SignalViolet, modifier = Modifier.size(18.dp))
                 }
             }
         }

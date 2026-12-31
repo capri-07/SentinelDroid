@@ -735,8 +735,13 @@ object SentinelAiAgent {
         }
         if (!vpnRunning) {
             list.add("Tường lửa DNS cục bộ đang tắt, không thể chặn domain C2/phishing/CNAME ẩn theo thời gian thực.")
-        } else if (!dohEnabled) {
-            list.add("Tường lửa đang chạy UDP cổng 53 không mã hóa. Nên bật DoH để chống nghe lén DNS.")
+        } else {
+            if (!dohEnabled) {
+                list.add("Tường lửa đang chạy UDP cổng 53 không mã hóa. Nên bật DoH để chống nghe lén DNS.")
+            }
+            if (!adBlockEnabled) {
+                list.add("Lớp chặn quảng cáo & OEM tracker đang tắt.")
+            }
         }
         if (feedCount == 0) {
             list.add("Chưa tải blocklist mã độc trực tuyến (URLhaus, Phishing Army, StevenBlack).")

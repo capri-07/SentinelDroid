@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sentineldroid.security.BuildConfig
 import com.sentineldroid.security.ui.theme.LiquidGlassButton
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
@@ -76,7 +79,7 @@ fun AppUpdateSection() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "CẬP NHẬT ỨNG DỤNG (GITHUB)",
+                "CẬP NHẬT ỨNG DỤNG (OTA)",
                 style = MaterialTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
                 color = SentinelColors.SignalCyan
@@ -98,12 +101,14 @@ fun AppUpdateSection() {
                     result.onSuccess { info ->
                         updateInfo = info
                         if (info.isUpdateAvailable) {
+                            AppUpdater.savePendingUpdate(context, info)
                             statusText = "Có bản mới v${info.latestVersion}!"
                             statusIsError = false
                         } else if (info.apkUrl == null) {
                             statusText = "Bản v${info.latestVersion} chưa đính kèm file APK."
                             statusIsError = true
                         } else {
+                            AppUpdater.clearPendingUpdate(context)
                             statusText = "Bạn đang dùng bản mới nhất (v$currentVersion)."
                             statusIsError = false
                         }
@@ -124,7 +129,7 @@ fun AppUpdateSection() {
                     color = SentinelColors.SignalEmerald
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Đang kiểm tra GitHub Releases...", color = SentinelColors.TextPrimary)
+                Text("Đang kiểm tra bản mới...", color = SentinelColors.TextPrimary)
             } else {
                 Icon(
                     imageVector = Icons.Rounded.CloudDownload,
@@ -182,7 +187,7 @@ fun AppUpdateSection() {
                         trackColor = SentinelColors.GlassRimSoft
                     )
                     Text(
-                        "Đang tải & kiểm tra SHA-256: $downloadProgress%",
+                        "Đang tải & xác thực SHA-256: $downloadProgress%",
                         style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace,
                         color = SentinelColors.TextSecondary
@@ -232,7 +237,6 @@ fun AppUpdateSection() {
                 ) {
                     Text(
                         text = if (readyApk != null && readyApk.exists()) "Cài đặt v${info.latestVersion}" else "Tải & cập nhật v${info.latestVersion}",
-                        color = SentinelColors.OnSignalEmerald,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -265,11 +269,15 @@ fun AppUpdateSection() {
     }
 }
 
+/**
+ * Mandatory-capable Liquid Glass Update Gate Dialog.
+ * When info.mandatory == true (default for every new release), users cannot dismiss or skip
+ * until they update to the latest version.
+ */
 @Composable
 fun AppUpdateDialog(
     info: UpdateInfo,
-    onDismiss: () -> Unit,
-    onSkipVersion: () -> Unit
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -284,35 +292,53 @@ fun AppUpdateDialog(
     } else {
         "APK"
     }
+    val canDismiss = !info.mandatory && !isDownloading
 
-    Dialog(onDismissRequest = { if (!isDownloading) onDismiss() }) {
+    Dialog(
+        onDismissRequest = { if (canDismiss) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = canDismiss,
+            dismissOnClickOutside = canDismiss
+        )
+    ) {
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             accentTint = SentinelColors.SignalEmerald,
             strongRim = true,
-            shape = RoundedCornerShape(28.dp),
-            contentPadding = PaddingValues(SentinelSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            shape = RoundedCornerShape(26.dp),
+            contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudDownload,
-                    contentDescription = null,
-                    tint = SentinelColors.SignalEmerald
-                )
-                Text(
-                    text = "Có bản mới v${info.latestVersion}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = SentinelColors.TextPrimary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = SentinelColors.SignalEmerald,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = if (info.mandatory) "Yêu cầu cập nhật" else "Có bản cập nhật mới",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SentinelColors.TextPrimary
+                    )
+                }
+                LiquidGlassPill(
+                    text = "v${info.latestVersion}",
+                    color = if (info.mandatory) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
                 )
             }
 
             Text(
-                text = "Hiện tại: v${info.currentVersion} -> Mới: v${info.latestVersion} ($sizeMb)",
+                text = "Hiện tại: v${info.currentVersion} -> Mới nhất: v${info.latestVersion} ($sizeMb)",
                 style = MaterialTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
                 color = SentinelColors.SignalEmerald
@@ -322,11 +348,11 @@ fun AppUpdateDialog(
                 text = if (info.releaseNotes.isNotBlank()) {
                     info.releaseNotes
                 } else {
-                    "Bấm 'Cập nhật ngay' để tải ngầm, kiểm tra SHA-256 và cài đè trực tiếp."
+                    "Đã có phiên bản mới nhất của SentinelDroid. Vui lòng cập nhật để nhận các bản vá bảo mật và tính năng mới."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = SentinelColors.TextSecondary,
-                maxLines = 6,
+                maxLines = 8,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -359,7 +385,7 @@ fun AppUpdateDialog(
                     if (readyApk != null && readyApk.exists()) {
                         val opened = AppUpdater.launchInstaller(context, readyApk)
                         if (!opened) {
-                            statusText = "Cấp quyền 'Cài đặt ứng dụng không rõ nguồn gốc' rồi bấm lại."
+                            statusText = "Hãy bật 'Cho phép từ nguồn này' rồi quay lại bấm 'Cài đặt v${info.latestVersion}'."
                             statusIsError = false
                         }
                     } else {
@@ -380,11 +406,11 @@ fun AppUpdateDialog(
                                 statusText = if (opened) {
                                     "Đã xác thực SHA-256. Đang mở trình cài đặt..."
                                 } else {
-                                    "Đã tải xong! Cấp quyền cài ứng dụng rồi bấm 'Cài đặt v${info.latestVersion}'."
+                                    "Đã tải xong! Cấp quyền cài ứng dụng rồi quay lại bấm 'Cài đặt v${info.latestVersion}'."
                                 }
                                 statusIsError = false
                             }.onFailure { err ->
-                                statusText = err.message ?: "Tải bản cập nhật thất bại."
+                                statusText = err.message ?: "Tải bản cập nhật thất bại. Thử lại hoặc tải qua trình duyệt."
                                 statusIsError = true
                             }
                         }
@@ -393,22 +419,43 @@ fun AppUpdateDialog(
                 enabled = !isDownloading,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
                 Text(
                     text = if (readyApk != null && readyApk.exists()) "Cài đặt v${info.latestVersion}" else "Cập nhật ngay",
-                    color = SentinelColors.OnSignalEmerald,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+            LiquidGlassTonalButton(
+                onClick = {
+                    try {
+                        val targetUrl = info.apkUrl ?: info.releasePageUrl
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Không mở được trình duyệt", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                enabled = !isDownloading,
+                accent = SentinelColors.SignalCyan,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                TextButton(onClick = onSkipVersion, enabled = !isDownloading) {
-                    Text("Bỏ qua bản này", color = SentinelColors.TextSecondary)
-                }
-                TextButton(onClick = onDismiss, enabled = !isDownloading) {
-                    Text("Để sau", color = SentinelColors.TextPrimary)
+                Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = SentinelColors.SignalCyan, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Tải trực tiếp qua trình duyệt", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextPrimary)
+            }
+
+            if (!info.mandatory) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss, enabled = !isDownloading) {
+                        Text("Để sau", color = SentinelColors.TextSecondary)
+                    }
                 }
             }
         }

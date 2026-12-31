@@ -1,5 +1,6 @@
 package com.sentineldroid.security
 
+import com.sentineldroid.security.updater.AppUpdater
 import com.sentineldroid.security.vpn.BlockCategory
 import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DoHResolver
@@ -132,5 +133,32 @@ class SentinelCoreTest {
             adBlockEnabled = true
         )
         assertFalse(whitelisted.blocked)
+    }
+
+    @Test
+    fun appUpdaterManifestAndSemverComparison() {
+        assertTrue(AppUpdater.isNewerVersion("12.2", "12.1"))
+        assertTrue(AppUpdater.isNewerVersion("12.10", "12.2"))
+        assertFalse(AppUpdater.isNewerVersion("12.2", "12.2"))
+        assertFalse(AppUpdater.isNewerVersion("12.1", "12.2"))
+
+        val json = """
+            {
+              "version": "12.3",
+              "mandatory": true,
+              "apkUrl": "https://github.com/capri-07/SentinelDroid/releases/download/v12.3/SentinelDroid-v12.3.apk",
+              "sha256Url": "https://github.com/capri-07/SentinelDroid/releases/download/v12.3/SentinelDroid-v12.3.apk.sha256",
+              "releaseNotes": "Bản cập nhật bảo mật"
+            }
+        """.trimIndent()
+        val parsed = AppUpdater.parseManifestJson(json, "12.2")
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isUpdateAvailable)
+        assertTrue(parsed.mandatory)
+        assertEquals("12.3", parsed.latestVersion)
+
+        val sameVer = AppUpdater.parseManifestJson(json, "12.3")
+        assertNotNull(sameVer)
+        assertFalse(sameVer!!.isUpdateAvailable)
     }
 }

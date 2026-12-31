@@ -18,16 +18,21 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sentineldroid.security.BuildConfig
 import com.sentineldroid.security.ai.AgentAction
 import com.sentineldroid.security.ai.AgentActionType
@@ -56,6 +61,7 @@ import com.sentineldroid.security.vpn.DohBenchmarkItem
 import com.sentineldroid.security.vpn.DohStats
 import com.sentineldroid.security.vpn.FirewallUiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -152,23 +158,61 @@ fun MainScreen(
     var pendingUpdateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val updateScope = rememberCoroutineScope()
 
+    suspend fun performUpdateCheck(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - prefs.lastUpdateCheckMs < AppUpdater.RESUME_CHECK_COOLDOWN_MS) return
+        val res = withContext(Dispatchers.IO) {
+            AppUpdater.checkLatest(BuildConfig.VERSION_NAME)
+        }
+        res.onSuccess { info ->
+            prefs.lastUpdateCheckMs = now
+            if (info.isUpdateAvailable) {
+                AppUpdater.savePendingUpdate(context, info)
+                pendingUpdateInfo = info
+                showUpdateDialog = true
+            } else {
+                AppUpdater.clearPendingUpdate(context)
+                pendingUpdateInfo = null
+                showUpdateDialog = false
+            }
+        }
+    }
+
+    // Immediate mandatory update check on every cold launch (loads cached pending update first, then verifies live)
     LaunchedEffect(showBootSplash) {
-        if (!showBootSplash && prefs.autoCheckAppUpdate) {
-            val now = System.currentTimeMillis()
-            if (now - prefs.lastUpdateCheckMs >= AppUpdater.AUTO_CHECK_COOLDOWN_MS) {
-                val res = withContext(Dispatchers.IO) {
-                    AppUpdater.checkLatest(BuildConfig.VERSION_NAME)
-                }
-                res.onSuccess { info ->
-                    prefs.lastUpdateCheckMs = now
-                    if (info.isUpdateAvailable && info.latestVersion != prefs.dismissedUpdateVersion) {
-                        pendingUpdateInfo = info
+        if (!showBootSplash) {
+            val cached = withContext(Dispatchers.IO) {
+                AppUpdater.loadPendingUpdate(context, BuildConfig.VERSION_NAME)
+            }
+            if (cached != null && cached.isUpdateAvailable) {
+                pendingUpdateInfo = cached
+                showUpdateDialog = true
+            }
+            performUpdateCheck(force = true)
+        }
+    }
+
+    // Re-check whenever user returns to the app from background so new releases prompt promptly
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !showBootSplash) {
+                updateScope.launch {
+                    val cached = withContext(Dispatchers.IO) {
+                        AppUpdater.loadPendingUpdate(context, BuildConfig.VERSION_NAME)
+                    }
+                    if (cached != null && cached.isUpdateAvailable) {
+                        pendingUpdateInfo = cached
                         showUpdateDialog = true
                     }
+                    performUpdateCheck(force = false)
                 }
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val dockTabs = remember(firewallState.isRunning) {
@@ -382,10 +426,10 @@ fun MainScreen(
         if (showUpdateDialog && autoUpdateTarget != null) {
             AppUpdateDialog(
                 info = autoUpdateTarget,
-                onDismiss = { showUpdateDialog = false },
-                onSkipVersion = {
-                    prefs.dismissedUpdateVersion = autoUpdateTarget.latestVersion
-                    showUpdateDialog = false
+                onDismiss = {
+                    if (!autoUpdateTarget.mandatory) {
+                        showUpdateDialog = false
+                    }
                 }
             )
         }

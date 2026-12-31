@@ -1,0 +1,9 @@
+{
+  "version": "12.2",
+  "versionCode": 122,
+  "mandatory": true,
+  "apkUrl": "https://github.com/capri-07/SentinelDroid/releases/download/v12.2/SentinelDroid-v12.2.apk",
+  "sha256Url": "https://github.com/capri-07/SentinelDroid/releases/download/v12.2/SentinelDroid-v12.2.apk.sha256",
+  "releasePageUrl": "https://github.com/capri-07/SentinelDroid/releases/tag/v12.2",
+  "releaseNotes": "SentinelDroid v12.2:\n• Tự động yêu cầu cập nhật ứng dụng cho toàn bộ người dùng mỗi khi có bản phát hành mới.\n• Bổ sung nguồn kiểm tra version.json siêu nhanh không giới hạn rate-limit (dự phòng GitHub Releases API).\n• Thông báo đẩy nền khi có phiên bản mới + tái sử dụng file APK đã xác thực SHA-256.\n• Giữ trọn giao diện Liquid Glass 3.0 tinh gọn, DoH Keep-Alive/Strict/Benchmark, VPN QS Tile, Granular AdBlock, Quét APK X.509 & AI Agent 3.0."
+}

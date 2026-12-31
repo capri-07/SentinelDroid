@@ -11,11 +11,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.sentineldroid.security.BuildConfig
 import com.sentineldroid.security.MainActivity
 import com.sentineldroid.security.R
 import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.scanner.RemoteIocUpdater
 import com.sentineldroid.security.scanner.SignatureDbManager
+import com.sentineldroid.security.updater.AppUpdater
+import com.sentineldroid.security.updater.UpdateInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +58,16 @@ class FeedUpdateJobService : JobService() {
                 }
                 val (threatRes, adRes) = blocklistPair
                 val (iocRes, bloomRes) = scannerPair
+
+                val appUpdateRes = AppUpdater.checkLatest(BuildConfig.VERSION_NAME)
+                appUpdateRes.onSuccess { info ->
+                    if (info.isUpdateAvailable) {
+                        AppUpdater.savePendingUpdate(applicationContext, info)
+                        postAppUpdateNotification(info)
+                    } else {
+                        AppUpdater.clearPendingUpdate(applicationContext)
+                    }
+                }
 
                 val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
                 if (iocRes.success) {
@@ -151,8 +164,58 @@ class FeedUpdateJobService : JobService() {
         manager.notify(NOTIFICATION_ID, notification)
     }
 
+    private fun postAppUpdateNotification(info: UpdateInfo) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                UPDATE_CHANNEL_ID,
+                "Cập nhật ứng dụng SentinelDroid",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Thông báo ngay khi có bản cập nhật ứng dụng mới"
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val openIntent = PendingIntent.getActivity(
+            this,
+            3,
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, UPDATE_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        val notification = builder
+            .setContentTitle("Yêu cầu cập nhật SentinelDroid v${info.latestVersion}")
+            .setContentText("Chạm để tải và cài đặt bản v${info.latestVersion} (xác thực SHA-256).")
+            .setSmallIcon(R.drawable.ic_sentinel_shield)
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .build()
+
+        manager.notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
     companion object {
         private const val CHANNEL_ID = "sentinel_feed_updates"
         private const val NOTIFICATION_ID = 1002
+        private const val UPDATE_CHANNEL_ID = "sentinel_app_updates"
+        private const val UPDATE_NOTIFICATION_ID = 1003
     }
 }

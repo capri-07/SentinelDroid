@@ -42,7 +42,7 @@ object AppUpdater {
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 25_000
-    private const val USER_AGENT = "SentinelDroid-Updater/12.2"
+    private const val USER_AGENT = "SentinelDroid-Updater/12.3"
     const val RESUME_CHECK_COOLDOWN_MS = 2L * 60L * 1000L // 2 minutes between foreground resumes
 
     fun checkLatest(currentVersion: String): Result<UpdateInfo> {

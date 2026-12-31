@@ -1,9 +1,9 @@
 {
-  "version": "12.2",
-  "versionCode": 122,
+  "version": "12.3",
+  "versionCode": 123,
   "mandatory": true,
-  "apkUrl": "https://github.com/capri-07/SentinelDroid/releases/download/v12.2/SentinelDroid-v12.2.apk",
-  "sha256Url": "https://github.com/capri-07/SentinelDroid/releases/download/v12.2/SentinelDroid-v12.2.apk.sha256",
-  "releasePageUrl": "https://github.com/capri-07/SentinelDroid/releases/tag/v12.2",
-  "releaseNotes": "SentinelDroid v12.2:\n• Tự động yêu cầu cập nhật ứng dụng cho toàn bộ người dùng mỗi khi có bản phát hành mới.\n• Bổ sung nguồn kiểm tra version.json siêu nhanh không giới hạn rate-limit (dự phòng GitHub Releases API).\n• Thông báo đẩy nền khi có phiên bản mới + tái sử dụng file APK đã xác thực SHA-256.\n• Giữ trọn giao diện Liquid Glass 3.0 tinh gọn, DoH Keep-Alive/Strict/Benchmark, VPN QS Tile, Granular AdBlock, Quét APK X.509 & AI Agent 3.0."
+  "apkUrl": "https://github.com/capri-07/SentinelDroid/releases/download/v12.3/SentinelDroid-v12.3.apk",
+  "sha256Url": "https://github.com/capri-07/SentinelDroid/releases/download/v12.3/SentinelDroid-v12.3.apk.sha256",
+  "releasePageUrl": "https://github.com/capri-07/SentinelDroid/releases/tag/v12.3",
+  "releaseNotes": "SentinelDroid v12.3 — Calm Precision Liquid Glass:\n• Hệ thống chuyển động tập trung SentinelMotion (3 lò xo tactile/snappy/fluid, thoát nhanh 30%, ngắt giữa chừng 100%, phản hồi rung Haptic chuẩn Android).\n• Phân tầng kính theo API: GPU blur trên Android 12+ và tự động hạ về kính mờ độ tương phản cao trên Android 10–11, máy RAM thấp & Tiết kiệm pin; tạm dừng toàn bộ hiệu ứng nền khi xuống nền/tắt màn hình và tôn trọng Reduced Motion.\n• Biên đạo mượt cho Lõi DoH Hero (nén 0.96 + quét khúc xạ 1 lần + vòng thở 3.5s), Quét APK IOC/Bloom (dải quét khúc xạ + đếm số tnum + cung rủi ro), AI Bottom Sheet kéo đóng theo vận tốc + rubber-band, và Nhật ký DNS không cướp vị trí cuộn."
 }

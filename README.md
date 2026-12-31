@@ -1,18 +1,18 @@
-# SentinelDroid v12.2 — Liquid Glass 3.0
+# SentinelDroid v12.3 — Calm Precision Liquid Glass
 
 **Bảo vệ Android 10+ gọn nhẹ, dễ dùng, không quảng cáo, không theo dõi — mã nguồn mở hoàn toàn.**  
-Giao diện **Liquid Glass 3.0** tinh gọn, tự động yêu cầu cập nhật ứng dụng mỗi khi có bản phát hành mới (xác thực SHA-256), tường lửa **VPN Dual-Stack + DoH RFC 8484 Keep-Alive**, chặn quảng cáo/tracker đa tầng, quét APK/chứng chỉ chuyên sâu và **AI Security Agent 3.0**.
+Giao diện **Calm Precision Liquid Glass** tinh gọn với hệ chuyển động lò xo tập trung (`SentinelMotion`), tự động yêu cầu cập nhật ứng dụng mỗi khi có bản phát hành mới (xác thực SHA-256), tường lửa **VPN Dual-Stack + DoH RFC 8484 Keep-Alive**, chặn quảng cáo/tracker đa tầng, quét APK/chứng chỉ chuyên sâu và **AI Security Agent 3.0**.
 
-**[Tải ngay SentinelDroid v12.2 (APK)](https://github.com/capri-07/SentinelDroid/releases/latest)**
+**[Tải ngay SentinelDroid v12.3 (APK)](https://github.com/capri-07/SentinelDroid/releases/latest)**
 
 ---
 
-## Điểm nổi bật trên v12.0
+## Điểm nổi bật trên v12.3
 
-### 1. Giao diện Liquid Glass 3.0 (Android 10–14)
-- **Obsidian Refractive Backdrop**: 5 quả cầu ánh sáng đa sắc khúc xạ động theo trạng thái bảo vệ (Xanh ngọc khi VPN bật, Hổ phách khi tắt, Tím/Cyan khi AI đang suy luận), giữ mượt 60fps trên mọi thiết bị Android 10+.
-- **Floating Liquid Glass Dock**: Thanh điều hướng viên nang nổi với **viên kính trượt lò xo (`Sliding Liquid Lens`)**, viền tán sắc lạnh và chấm trạng thái VPN thời gian thực.
-- **Vật liệu kính quang học đồng bộ**: Thẻ kính có vòm Fresnel sáng đỉnh + ánh phản quang đáy, nút bấm & chip kính co giãn spring, đồng hồ bảo mật 36 vạch chia độ và biểu đồ lưu lượng DNS 30 cột 3 màu.
+### 1. Giao diện & Hệ chuyển động Calm Precision Liquid Glass (Android 10–14)
+- **Hệ token vật lý tập trung (`SentinelMotion`)**: 3 lò xo (`tactile`, `snappy`, `fluid`), đường cong vào `cubic-bezier(0.22, 1, 0.36, 1)`, chiều thoát nhanh hơn 30%, ngắt giữa chừng 100%, phản hồi rung Haptic Android và bộ đếm số `tabular-nums` (`tnum`) không giật chữ.
+- **Phân tầng kính theo API & Tiết kiệm pin**: GPU `RenderEffect` blur tự bật trên Android 12+ (RAM thường, không Battery Saver) và tự hạ về kính tối mờ độ tương phản cao + viền quang học `1px` trên Android 10–11; tạm dừng mọi vòng lặp nền khi xuống nền/tắt màn hình và tự chuyển sang cross-fade `120ms` khi bật Reduced Motion.
+- **Biên đạo nhất quán toàn app**: Lõi DoH Hero nén `0.96` + tia khúc xạ chéo 1 lần + vòng thở nền `3.5s`, thanh dock kính trượt thuần GPU `graphicsLayer`, Popover nở từ gốc kích hoạt, AI Reasoning Bottom Sheet kéo đóng dự phóng vận tốc + đàn hồi rubber-band, dải quét khúc xạ APK IOC/Bloom và Nhật ký DNS giữ nguyên vị trí cuộn của người dùng.
 
 ### 2. DoH / DNS thế hệ mới
 - **HTTP/2 & TLS Keep-Alive Pooling**: Tái sử dụng kết nối DoH ổn định, kết hợp **Single-Flight Request Coalescing** gộp các truy vấn DNS trùng đồng thời giúp giảm độ trễ mạnh.
@@ -48,11 +48,11 @@ Giao diện **Liquid Glass 3.0** tinh gọn, tự động yêu cầu cập nhậ
 
 ## Cài đặt & Cập nhật
 
-1. Tải **`SentinelDroid-v12.2.apk`** tại **[GitHub Releases (Latest)](https://github.com/capri-07/SentinelDroid/releases/latest)**.
+1. Tải **`SentinelDroid-v12.3.apk`** tại **[GitHub Releases (Latest)](https://github.com/capri-07/SentinelDroid/releases/latest)**.
 2. Mở file APK để cài đặt (hoặc bấm **Cập nhật ngay** trực tiếp trong app nếu bạn đang dùng từ `v10.6+`). Từ bản **`v12.2`**, mỗi khi phát hành phiên bản mới (cập nhật `version.json` và/hoặc đẩy tag `v*`), tất cả người dùng mở app lên sẽ được yêu cầu cập nhật ngay lập tức kèm kiểm tra SHA-256.
 3. Kiểm tra toàn vẹn SHA-256 (tùy chọn):
    ```bash
-   sha256sum -c SentinelDroid-v12.2.apk.sha256
+   sha256sum -c SentinelDroid-v12.3.apk.sha256
    ```
 
 ## Quyền riêng tư & Tự build

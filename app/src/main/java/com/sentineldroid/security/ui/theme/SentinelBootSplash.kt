@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sentineldroid.security.BuildConfig
 import kotlinx.coroutines.delay
 
 /**
@@ -59,7 +60,7 @@ fun SentinelBootSplash(
             "[INIT] Nhân VPN Dual-Stack, Keep-Alive DoH & DNSSEC...",
             "[INIT] Nạp Threat Feed, Granular AdBlock & Bloom O(k)...",
             "[INIT] Khởi chạy AI Security Agent 3.0 (MITRE v15)...",
-            "[READY] Liquid Glass 3.0 v12.2 sẵn sàng bảo vệ."
+            "[READY] Liquid Glass 3.0 v${BuildConfig.VERSION_NAME} sẵn sàng bảo vệ."
         )
     }
     var stageIdx by remember { mutableIntStateOf(0) }
@@ -185,7 +186,7 @@ fun SentinelBootSplash(
                 )
                 Spacer(Modifier.height(6.dp))
                 LiquidGlassPill(
-                    text = "LIQUID GLASS 3.0 • v12.2",
+                    text = "LIQUID GLASS 3.0 • v${BuildConfig.VERSION_NAME}",
                     color = SentinelColors.SignalCyan
                 )
                 Spacer(Modifier.height(SentinelSpacing.xl))

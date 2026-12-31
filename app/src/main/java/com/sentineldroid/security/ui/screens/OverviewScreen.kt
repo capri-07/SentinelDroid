@@ -1,10 +1,13 @@
 package com.sentineldroid.security.ui.screens
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,7 +25,9 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Policy
@@ -37,10 +42,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,17 +65,23 @@ import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.RiskLevel
 import com.sentineldroid.security.ui.components.AiAgentPanel
+import com.sentineldroid.security.ui.theme.GlassMetricCounterTile
 import com.sentineldroid.security.ui.theme.GlassMetricTile
 import com.sentineldroid.security.ui.theme.LiquidGlassButton
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
 import com.sentineldroid.security.ui.theme.LiquidGlassChip
 import com.sentineldroid.security.ui.theme.LiquidGlassPill
+import com.sentineldroid.security.ui.theme.LiquidGlassPopoverMenu
 import com.sentineldroid.security.ui.theme.LiveTrafficVisualizer
+import com.sentineldroid.security.ui.theme.LocalSentinelMotionEnv
 import com.sentineldroid.security.ui.theme.PulseStatusDot
 import com.sentineldroid.security.ui.theme.SecurityRingGauge
 import com.sentineldroid.security.ui.theme.SentinelColors
-import com.sentineldroid.security.ui.theme.glassShimmer
+import com.sentineldroid.security.ui.theme.SentinelHaptics
+import com.sentineldroid.security.ui.theme.SentinelMotion
 import com.sentineldroid.security.ui.theme.liquidGlassSurface
+import com.sentineldroid.security.ui.theme.singleSpecularSweep
+import com.sentineldroid.security.ui.theme.tactileScale
 import com.sentineldroid.security.vpn.FirewallUiState
 
 @Composable
@@ -97,6 +114,10 @@ fun OverviewScreen(
     onNavigateTab: (Int) -> Unit,
     onExportReport: () -> Unit
 ) {
+    val view = LocalView.current
+    val motionEnv = LocalSentinelMotionEnv.current
+    var showQuickMenu by remember { mutableStateOf(false) }
+
     val highRiskCount = auditedApps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
     val failedChecks = postureReport.checks.filter { !it.passed }
     val overallScore = ((postureReport.score * 0.52) +
@@ -105,22 +126,32 @@ fun OverviewScreen(
         (if (feedDomainCount > 0) 5 else 0) +
         (15 - (highRiskCount * 3).coerceAtMost(15))).toInt().coerceIn(0, 100)
 
-    val animatedScore by animateIntAsState(
-        targetValue = overallScore,
-        animationSpec = tween(durationMillis = 520),
-        label = "score_counter"
-    )
-    val signalColor = when {
-        overallScore >= 80 -> SentinelColors.SignalEmerald
-        overallScore >= 55 -> SentinelColors.SignalAmber
-        else -> SentinelColors.SignalRed
+    // Calm Precision state palette: Idle / Active Protected / Alert
+    val targetHeroColor = when {
+        firewallState.isRunning && !firewallState.isFilteringPaused && highRiskCount == 0 -> SentinelColors.SignalEmerald
+        firewallState.isRunning && firewallState.isFilteringPaused -> SentinelColors.SignalAmber
+        !firewallState.isRunning && overallScore < 55 -> SentinelColors.SignalRed
+        firewallState.isRunning -> SentinelColors.SignalCyan
+        else -> SentinelColors.SignalAmber
     }
+    val signalColor by animateColorAsState(
+        targetValue = targetHeroColor,
+        animationSpec = tween(
+            durationMillis = if (motionEnv.reducedMotion) {
+                SentinelMotion.DURATION_REDUCED_FADE_MS
+            } else {
+                SentinelMotion.DURATION_SNAPPY_ENTER_MS
+            },
+            easing = SentinelMotion.VelvetEnterEasing
+        ),
+        label = "hero_state_tint"
+    )
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Minimal single-line top bar
+        // Minimal single-line top bar with origin-anchored Liquid Glass Popover
         item(key = "top_bar") {
             Row(
                 modifier = Modifier
@@ -128,7 +159,7 @@ fun OverviewScreen(
                     .liquidGlassSurface(
                         shape = RoundedCornerShape(22.dp),
                         accentTint = signalColor,
-                        topAlpha = 0.17f,
+                        topAlpha = 0.16f,
                         strongRim = false
                     )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -161,30 +192,97 @@ fun OverviewScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row {
-                    IconButton(onClick = onExportReport, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Xuất JSON", tint = SentinelColors.TextSecondary, modifier = Modifier.size(19.dp))
+                Box {
+                    Row {
+                        IconButton(
+                            onClick = {
+                                SentinelHaptics.tick(view)
+                                onRefreshAll()
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại", tint = SentinelColors.SignalEmerald, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                SentinelHaptics.tick(view)
+                                showQuickMenu = !showQuickMenu
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Tác vụ nhanh", tint = SentinelColors.TextSecondary, modifier = Modifier.size(19.dp))
+                        }
                     }
-                    IconButton(onClick = onRefreshAll, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại", tint = SentinelColors.SignalEmerald, modifier = Modifier.size(20.dp))
+
+                    LiquidGlassPopoverMenu(
+                        expanded = showQuickMenu,
+                        onDismissRequest = { showQuickMenu = false },
+                        accentTint = signalColor,
+                        origin = TransformOrigin(1f, 0f)
+                    ) {
+                        PopoverMenuItem(
+                            icon = Icons.Rounded.Shield,
+                            label = "Gia cố toàn diện 1 chạm",
+                            tint = SentinelColors.SignalEmerald
+                        ) {
+                            SentinelHaptics.confirm(view)
+                            showQuickMenu = false
+                            onAutoHardenAll()
+                        }
+                        PopoverMenuItem(
+                            icon = Icons.Rounded.FileOpen,
+                            label = "Quét APK / 30+ luật IOC",
+                            tint = SentinelColors.SignalCyan
+                        ) {
+                            SentinelHaptics.tick(view)
+                            showQuickMenu = false
+                            onNavigateTab(3)
+                        }
+                        PopoverMenuItem(
+                            icon = Icons.Rounded.Share,
+                            label = "Xuất báo cáo JSON",
+                            tint = SentinelColors.SignalBlue
+                        ) {
+                            SentinelHaptics.tick(view)
+                            showQuickMenu = false
+                            onExportReport()
+                        }
                     }
                 }
             }
         }
 
-        // Clean Hero Card: Ring + Status + 3 Clear KPIs + Main Shield Switch
+        // DoH Firewall / Protection Core Hero:
+        // - Tactile press compression (scale 0.96) on core ring -> spring release
+        // - Single diagonal specular light sweep on activation (no infinite distracting shimmer)
+        // - Slow 3.5s ambient breathing ring (max 0.05 alpha delta)
         item(key = "hero_card") {
+            val coreInteraction = remember { MutableInteractionSource() }
+            val corePressed by coreInteraction.collectIsPressedAsState()
+            val handleShieldToggle = {
+                if (firewallState.isRunning) {
+                    SentinelHaptics.reject(view)
+                } else {
+                    SentinelHaptics.confirm(view)
+                }
+                onToggleVpn()
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlassSurface(
                         shape = RoundedCornerShape(24.dp),
                         accentTint = signalColor,
-                        topAlpha = 0.21f,
+                        topAlpha = 0.20f,
                         bottomAlpha = 0.07f,
                         strongRim = true
                     )
-                    .glassShimmer(active = firewallState.isRunning, durationMs = 5400, intensity = 0.08f)
+                    .singleSpecularSweep(
+                        triggerKey = firewallState.isRunning,
+                        activeGate = firewallState.isRunning,
+                        tint = SentinelColors.GlassPrismaticCyan
+                    )
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -193,11 +291,26 @@ fun OverviewScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SecurityRingGauge(
-                        score = animatedScore,
-                        color = signalColor,
-                        modifier = Modifier.size(112.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .tactileScale(
+                                pressed = corePressed,
+                                pressedScale = SentinelMotion.PRESS_SCALE_HERO
+                            )
+                            .clip(RoundedCornerShape(56.dp))
+                            .clickable(
+                                interactionSource = coreInteraction,
+                                indication = null,
+                                onClick = handleShieldToggle
+                            )
+                    ) {
+                        SecurityRingGauge(
+                            score = overallScore,
+                            color = signalColor,
+                            activeBreathing = firewallState.isRunning && !firewallState.isFilteringPaused,
+                            modifier = Modifier.size(112.dp)
+                        )
+                    }
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -215,7 +328,14 @@ fun OverviewScreen(
                         LiquidGlassPill(text = badgeLabel, color = badgeColor)
                         Crossfade(
                             targetState = firewallState.isRunning,
-                            animationSpec = tween(220),
+                            animationSpec = tween(
+                                durationMillis = if (motionEnv.reducedMotion) {
+                                    SentinelMotion.DURATION_REDUCED_FADE_MS
+                                } else {
+                                    SentinelMotion.DURATION_SNAPPY_ENTER_MS
+                                },
+                                easing = SentinelMotion.VelvetEnterEasing
+                            ),
                             label = "hero_status"
                         ) { running ->
                             Text(
@@ -238,18 +358,33 @@ fun OverviewScreen(
                     }
                 }
 
-                // 3 roomy, legible KPI tiles (never truncated on narrow screens)
+                // 3 roomy, non-jittering tabular-nums KPI tiles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    GlassMetricTile("Truy vấn", "${firewallState.totalQueries}", SentinelColors.SignalCyan, Modifier.weight(1f))
-                    GlassMetricTile("Đã chặn", "${firewallState.blockedQueries}", SentinelColors.SignalAmber, Modifier.weight(1f))
-                    GlassMetricTile("Tư thế", "${postureReport.score}/100", signalColor, Modifier.weight(1f))
+                    GlassMetricCounterTile(
+                        label = "Truy vấn",
+                        count = firewallState.totalQueries,
+                        accent = SentinelColors.SignalCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassMetricCounterTile(
+                        label = "Đã chặn",
+                        count = firewallState.blockedQueries,
+                        accent = SentinelColors.SignalAmber,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassMetricTile(
+                        label = "Tư thế",
+                        value = "${postureReport.score}/100",
+                        accent = signalColor,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 LiquidGlassButton(
-                    onClick = onToggleVpn,
+                    onClick = handleShieldToggle,
                     accent = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
                     contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald,
                     modifier = Modifier.fillMaxWidth()
@@ -296,7 +431,10 @@ fun OverviewScreen(
                         LiquidGlassChip(
                             label = "Gia cố",
                             selected = false,
-                            onClick = onAutoHardenAll,
+                            onClick = {
+                                SentinelHaptics.confirm(view)
+                                onAutoHardenAll()
+                            },
                             accent = SentinelColors.SignalEmerald,
                             leadingIcon = Icons.Rounded.Shield,
                             modifier = Modifier.weight(1f)
@@ -319,7 +457,12 @@ fun OverviewScreen(
                 ) {
                     Text("Lưu lượng DNS", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
                     val totalSaved = if (lifetimeBlockedTotal > 0L) "Tổng chặn: $lifetimeBlockedTotal" else "${feedDomainCount + adBlockDomainCount} luật"
-                    Text(totalSaved, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalCyan)
+                    Text(
+                        text = totalSaved,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.SignalCyan
+                    )
                 }
                 LiveTrafficVisualizer(
                     logs = firewallState.logs,
@@ -334,7 +477,10 @@ fun OverviewScreen(
                     title = "Tường lửa & Nhật ký",
                     trailing = if (firewallState.isRunning) "${firewallState.upstreamDns} • ${firewallState.blockedQueries} chặn" else "Đang tắt",
                     accent = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                    onClick = { onNavigateTab(1) }
+                    onClick = {
+                        SentinelHaptics.tick(view)
+                        onNavigateTab(1)
+                    }
                 )
                 HorizontalDivider(color = SentinelColors.GlassRimSoft)
                 QuickNavRow(
@@ -342,7 +488,10 @@ fun OverviewScreen(
                     title = "Ứng dụng (${auditedApps.size})",
                     trailing = if (highRiskCount > 0) "$highRiskCount rủi ro cao" else "An toàn",
                     accent = if (highRiskCount > 0) SentinelColors.SignalAmber else SentinelColors.SignalEmerald,
-                    onClick = { onNavigateTab(2) }
+                    onClick = {
+                        SentinelHaptics.tick(view)
+                        onNavigateTab(2)
+                    }
                 )
                 HorizontalDivider(color = SentinelColors.GlassRimSoft)
                 QuickNavRow(
@@ -350,7 +499,10 @@ fun OverviewScreen(
                     title = "Tư thế thiết bị",
                     trailing = if (failedChecks.isEmpty()) "14/14 đạt" else "${failedChecks.size} cần xem",
                     accent = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                    onClick = { onNavigateTab(4) }
+                    onClick = {
+                        SentinelHaptics.tick(view)
+                        onNavigateTab(4)
+                    }
                 )
             }
         }
@@ -374,6 +526,40 @@ fun OverviewScreen(
 }
 
 @Composable
+private fun PopoverMenuItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileScale(pressed = pressed, pressedScale = SentinelMotion.PRESS_SCALE_CONTROL)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = SentinelColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun QuickNavRow(
     icon: ImageVector,
     title: String,
@@ -381,11 +567,18 @@ private fun QuickNavRow(
     accent: Color,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clickable(onClick = onClick),
+            .tactileScale(pressed = pressed, pressedScale = 0.985f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
@@ -401,7 +594,7 @@ private fun QuickNavRow(
         )
         Text(
             text = trailing,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

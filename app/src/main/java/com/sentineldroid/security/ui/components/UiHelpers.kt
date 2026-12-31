@@ -8,11 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +31,9 @@ import com.sentineldroid.security.BuildConfig
 import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.scanner.AuditedApp
 import com.sentineldroid.security.scanner.RiskLevel
+import com.sentineldroid.security.ui.theme.LocalSentinelMotionEnv
 import com.sentineldroid.security.ui.theme.SentinelColors
+import com.sentineldroid.security.ui.theme.SentinelMotion
 import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.vpn.DnsCache
 import com.sentineldroid.security.vpn.DohStats
@@ -83,31 +81,26 @@ fun KeyValueMonoRow(label: String, value: String) {
 
 @Composable
 fun EntropyGauge(entropy: Double) {
+    val motionEnv = LocalSentinelMotionEnv.current
     val ratio by animateFloatAsState(
         targetValue = (entropy / 8.0).toFloat().coerceIn(0f, 1f),
-        animationSpec = tween(360),
+        animationSpec = if (motionEnv.reducedMotion) {
+            tween(SentinelMotion.DURATION_REDUCED_FADE_MS)
+        } else {
+            SentinelMotion.fluidSpring()
+        },
         label = "entropy_meter"
     )
     val isHighEntropy = entropy > 7.65
-    val pulseTransition = rememberInfiniteTransition(label = "entropy_pulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.74f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "entropy_alpha"
-    )
-    val baseColor = if (isHighEntropy) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
-    val barColor = if (isHighEntropy) baseColor.copy(alpha = pulseAlpha) else baseColor
+    // Controlled amber-crimson tone without distracting blinking/flashing loops
+    val barColor = if (isHighEntropy) SentinelColors.SignalAmber else SentinelColors.SignalEmerald
 
     Column(verticalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Shannon Entropy", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
             Text(
                 text = "${"%.2f".format(entropy)} / 8.00${if (isHighEntropy) " (Nghi nén/mã hóa)" else ""}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontFamily = FontFamily.Monospace,
                 color = barColor
             )
@@ -115,9 +108,9 @@ fun EntropyGauge(entropy: Double) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(10.dp)
+                .height(8.dp)
         ) {
-            val cr = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+            val cr = CornerRadius(4.dp.toPx(), 4.dp.toPx())
             drawRoundRect(
                 color = SentinelColors.GlassRimSoft,
                 size = size,
@@ -125,17 +118,17 @@ fun EntropyGauge(entropy: Double) {
             )
             drawRoundRect(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(barColor.copy(alpha = 0.75f), barColor)
+                    colors = listOf(barColor.copy(alpha = 0.72f), barColor)
                 ),
                 size = Size(size.width * ratio, size.height),
                 cornerRadius = cr
             )
             val thresholdX = size.width * (7.65f / 8.0f)
             drawLine(
-                color = SentinelColors.SignalRed,
+                color = SentinelColors.SignalRed.copy(alpha = 0.85f),
                 start = Offset(thresholdX, 0f),
                 end = Offset(thresholdX, size.height),
-                strokeWidth = 2.dp.toPx()
+                strokeWidth = 1.5.dp.toPx()
             )
         }
     }

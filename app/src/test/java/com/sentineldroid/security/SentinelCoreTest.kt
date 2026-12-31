@@ -1,5 +1,7 @@
 package com.sentineldroid.security
 
+import com.sentineldroid.security.ui.theme.SentinelMotion
+import com.sentineldroid.security.ui.theme.SentinelMotionEnv
 import com.sentineldroid.security.updater.AppUpdater
 import com.sentineldroid.security.vpn.BlockCategory
 import com.sentineldroid.security.vpn.DnsCache
@@ -160,5 +162,74 @@ class SentinelCoreTest {
         val sameVer = AppUpdater.parseManifestJson(json, "12.3")
         assertNotNull(sameVer)
         assertFalse(sameVer!!.isUpdateAvailable)
+    }
+
+    @Test
+    fun sentinelMotionTokensEnforceTimingCapsExitAsymmetryAndOpticalBounds() {
+        // Hard cap: no interactive transition exceeds 420ms
+        assertTrue(SentinelMotion.DURATION_TACTILE_MS <= SentinelMotion.DURATION_MAX_INTERACTIVE_MS)
+        assertTrue(SentinelMotion.DURATION_POPOVER_ENTER_MS <= SentinelMotion.DURATION_MAX_INTERACTIVE_MS)
+        assertTrue(SentinelMotion.DURATION_SNAPPY_ENTER_MS <= SentinelMotion.DURATION_MAX_INTERACTIVE_MS)
+        assertTrue(SentinelMotion.DURATION_SHEET_ENTER_MS <= SentinelMotion.DURATION_MAX_INTERACTIVE_MS)
+        assertTrue(SentinelMotion.DURATION_HERO_SWEEP_MS <= SentinelMotion.DURATION_MAX_INTERACTIVE_MS)
+        assertTrue(SentinelMotion.DURATION_BLOCK_SETTLE_MS <= SentinelMotion.DURATION_MAX_INTERACTIVE_MS)
+
+        // Exits are ~30% faster than entrances
+        assertEquals(140, SentinelMotion.DURATION_POPOVER_EXIT_MS)
+        assertEquals(154, SentinelMotion.DURATION_SNAPPY_EXIT_MS)
+        assertEquals(210, SentinelMotion.DURATION_SHEET_EXIT_MS)
+        assertEquals(120, SentinelMotion.DURATION_REDUCED_FADE_MS)
+
+        // Optical specular rim bounds (0.12 -> 0.35) & subtle ambient breath (max 0.05 alpha delta, 3.5s cycle)
+        assertEquals(0.12f, SentinelMotion.RIM_ALPHA_MIN, 0.0001f)
+        assertEquals(0.35f, SentinelMotion.RIM_ALPHA_MAX, 0.0001f)
+        assertEquals(3500, SentinelMotion.HERO_BREATH_CYCLE_MS)
+        assertTrue(
+            (SentinelMotion.HERO_BREATH_MAX_ALPHA - SentinelMotion.HERO_BREATH_MIN_ALPHA) <=
+                SentinelMotion.HERO_BREATH_MAX_ALPHA_DELTA + 0.0001f
+        )
+
+        // Stagger step 30ms, hard-capped at 180ms
+        assertEquals(0, SentinelMotion.staggerDelayMs(0))
+        assertEquals(30, SentinelMotion.staggerDelayMs(1))
+        assertEquals(180, SentinelMotion.staggerDelayMs(6))
+        assertEquals(180, SentinelMotion.staggerDelayMs(25))
+    }
+
+    @Test
+    fun sentinelMotionEnvEnforcesApiTieredGlassAndLifecycleGuardrails() {
+        // Android 10 (API 29) & Android 11 (API 30) strictly disable GPU blur
+        assertFalse(SentinelMotionEnv(sdkInt = 29).allowGpuBlur)
+        assertFalse(SentinelMotionEnv(sdkInt = 30).allowGpuBlur)
+
+        // Android 12+ (API 31+) enables GPU blur on standard RAM & normal power
+        assertTrue(SentinelMotionEnv(sdkInt = 31).allowGpuBlur)
+        assertTrue(SentinelMotionEnv(sdkInt = 34).allowGpuBlur)
+
+        // Low-RAM or Power-Saver always falls back to zero-jank smoked glass
+        assertFalse(SentinelMotionEnv(sdkInt = 34, isLowRam = true).allowGpuBlur)
+        assertFalse(SentinelMotionEnv(sdkInt = 34, isPowerSave = true).allowGpuBlur)
+
+        // Ambient animations pause in background, reduced-motion, or battery-saver
+        assertTrue(SentinelMotionEnv(isForeground = true, reducedMotion = false, isPowerSave = false).allowAmbientMotion)
+        assertFalse(SentinelMotionEnv(isForeground = false).allowAmbientMotion)
+        assertFalse(SentinelMotionEnv(reducedMotion = true).allowAmbientMotion)
+        assertFalse(SentinelMotionEnv(isPowerSave = true).allowAmbientMotion)
+    }
+
+    @Test
+    fun sentinelMotionSheetPhysicsProjectVelocityAndRubberBandCorrectly() {
+        // Rubber-band overscroll resists upward pull and stays bounded
+        val pullSmall = SentinelMotion.rubberBandOffset(-20f)
+        val pullHuge = SentinelMotion.rubberBandOffset(-2000f, maxPullPx = 72f)
+        assertTrue(pullSmall < 0f && pullSmall > -20f)
+        assertEquals(-72f, pullHuge, 0.001f)
+        assertEquals(0f, SentinelMotion.rubberBandOffset(0f), 0.0001f)
+
+        // Velocity-projected dismissal
+        assertTrue(SentinelMotion.shouldDismissSheet(dragOffsetPx = 40f, velocityPxPerSec = 1200f, sheetHeightPx = 600f))
+        assertTrue(SentinelMotion.shouldDismissSheet(dragOffsetPx = 220f, velocityPxPerSec = 100f, sheetHeightPx = 600f))
+        assertFalse(SentinelMotion.shouldDismissSheet(dragOffsetPx = 80f, velocityPxPerSec = 0f, sheetHeightPx = 600f))
+        assertFalse(SentinelMotion.shouldDismissSheet(dragOffsetPx = 220f, velocityPxPerSec = -500f, sheetHeightPx = 600f))
     }
 }

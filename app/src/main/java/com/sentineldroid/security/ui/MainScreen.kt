@@ -2,11 +2,6 @@ package com.sentineldroid.security.ui
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -54,7 +49,9 @@ import com.sentineldroid.security.ui.screens.SystemScreen
 import com.sentineldroid.security.ui.theme.LiquidDockTab
 import com.sentineldroid.security.ui.theme.LiquidGlassBackdrop
 import com.sentineldroid.security.ui.theme.LiquidGlassDock
+import com.sentineldroid.security.ui.theme.LocalSentinelMotionEnv
 import com.sentineldroid.security.ui.theme.SentinelBootSplash
+import com.sentineldroid.security.ui.theme.SentinelMotion
 import com.sentineldroid.security.updater.AppUpdater
 import com.sentineldroid.security.updater.UpdateInfo
 import com.sentineldroid.security.vpn.DohBenchmarkItem
@@ -246,12 +243,14 @@ fun MainScreen(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
+                    val motionEnv = LocalSentinelMotionEnv.current
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            (fadeIn(animationSpec = tween(220)) +
-                                slideInVertically(animationSpec = tween(220)) { it / 26 }) togetherWith
-                                fadeOut(animationSpec = tween(140))
+                            SentinelMotion.tabTransition(
+                                forward = targetState >= initialState,
+                                reducedMotion = motionEnv.reducedMotion
+                            )
                         },
                         label = "tab_transition"
                     ) { tab ->

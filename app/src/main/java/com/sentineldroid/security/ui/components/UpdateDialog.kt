@@ -25,15 +25,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +50,9 @@ import com.sentineldroid.security.ui.theme.LiquidGlassButton
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
 import com.sentineldroid.security.ui.theme.LiquidGlassPill
 import com.sentineldroid.security.ui.theme.LiquidGlassTonalButton
+import com.sentineldroid.security.ui.theme.LocalSentinelMotionEnv
 import com.sentineldroid.security.ui.theme.SentinelColors
+import com.sentineldroid.security.ui.theme.SentinelMotion
 import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.ui.theme.liquidGlassSurface
 import com.sentineldroid.security.updater.AppUpdater
@@ -293,6 +300,22 @@ fun AppUpdateDialog(
         "APK"
     }
     val canDismiss = !info.mandatory && !isDownloading
+    val motionEnv = LocalSentinelMotionEnv.current
+    val density = LocalDensity.current
+    val enterAnim = remember { Animatable(0f) }
+    val offsetPx = with(density) { SentinelMotion.POPOVER_OFFSET_DP.toPx() }
+
+    LaunchedEffect(Unit) {
+        val dur = if (motionEnv.reducedMotion) {
+            SentinelMotion.DURATION_REDUCED_FADE_MS
+        } else {
+            SentinelMotion.DURATION_POPOVER_ENTER_MS
+        }
+        enterAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = dur, easing = SentinelMotion.VelvetEnterEasing)
+        )
+    }
 
     Dialog(
         onDismissRequest = { if (canDismiss) onDismiss() },
@@ -302,7 +325,19 @@ fun AppUpdateDialog(
         )
     ) {
         LiquidGlassCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val p = enterAnim.value
+                    alpha = p
+                    if (!motionEnv.reducedMotion) {
+                        val s = SentinelMotion.POPOVER_INITIAL_SCALE +
+                            (1f - SentinelMotion.POPOVER_INITIAL_SCALE) * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - p) * offsetPx
+                    }
+                },
             accentTint = SentinelColors.SignalEmerald,
             strongRim = true,
             shape = RoundedCornerShape(26.dp),

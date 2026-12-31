@@ -6,6 +6,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -133,10 +134,13 @@ private val SentinelShapes = Shapes(
 
 @Composable
 fun SentinelTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = SentinelDarkColors,
-        typography = SentinelTypography,
-        shapes = SentinelShapes,
-        content = content
-    )
+    val motionEnv = rememberSentinelMotionEnv()
+    CompositionLocalProvider(LocalSentinelMotionEnv provides motionEnv) {
+        MaterialTheme(
+            colorScheme = SentinelDarkColors,
+            typography = SentinelTypography,
+            shapes = SentinelShapes,
+            content = content
+        )
+    }
 }

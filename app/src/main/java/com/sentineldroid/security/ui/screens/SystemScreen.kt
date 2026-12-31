@@ -1,5 +1,8 @@
 package com.sentineldroid.security.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -48,6 +51,7 @@ import com.sentineldroid.security.data.SentinelPrefs
 import com.sentineldroid.security.posture.PostureCheckItem
 import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.ui.components.AppUpdateSection
+import com.sentineldroid.security.ui.theme.AnimatedTabularInt
 import com.sentineldroid.security.ui.theme.LiquidGlassAccordion
 import com.sentineldroid.security.ui.theme.LiquidGlassButton
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
@@ -55,8 +59,15 @@ import com.sentineldroid.security.ui.theme.LiquidGlassChip
 import com.sentineldroid.security.ui.theme.LiquidGlassPill
 import com.sentineldroid.security.ui.theme.LiquidGlassSegmentedBar
 import com.sentineldroid.security.ui.theme.LiquidGlassTonalButton
+import com.sentineldroid.security.ui.theme.LocalSentinelMotionEnv
+import com.sentineldroid.security.ui.theme.PulseStatusDot
 import com.sentineldroid.security.ui.theme.SentinelColors
+import com.sentineldroid.security.ui.theme.SentinelHaptics
+import com.sentineldroid.security.ui.theme.SentinelMotion
+import com.sentineldroid.security.ui.theme.StaggeredReveal
 import com.sentineldroid.security.ui.theme.glassTextFieldColors
+import com.sentineldroid.security.ui.theme.singleSpecularSweep
+import com.sentineldroid.security.ui.theme.travelingBorderSheen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,9 +79,12 @@ fun SystemScreen(
     prefs: SentinelPrefs,
     onRefresh: () -> Unit
 ) {
+    val view = LocalView.current
+    val motionEnv = LocalSentinelMotionEnv.current
     // 0 = Tư thế máy, 1 = Cài đặt & Cập nhật
     var section by rememberSaveable { mutableIntStateOf(0) }
     var showPassedChecks by rememberSaveable { mutableStateOf(false) }
+    var refreshNonce by remember { mutableIntStateOf(0) }
 
     var openGemini by rememberSaveable { mutableStateOf(true) }
     var openVt by rememberSaveable { mutableStateOf(false) }
@@ -79,14 +93,33 @@ fun SystemScreen(
     val failedChecks = remember(report) { report.checks.filter { !it.passed } }
     val passedChecks = remember(report) { report.checks.filter { it.passed } }
 
+    val headerAccent by animateColorAsState(
+        targetValue = if (report.score >= 80) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+        animationSpec = tween(
+            durationMillis = if (motionEnv.reducedMotion) {
+                SentinelMotion.DURATION_REDUCED_FADE_MS
+            } else {
+                SentinelMotion.DURATION_SNAPPY_ENTER_MS
+            },
+            easing = SentinelMotion.VelvetEnterEasing
+        ),
+        label = "sys_header_accent"
+    )
+
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "sys_header") {
             LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                accentTint = if (report.score >= 80) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .singleSpecularSweep(
+                        triggerKey = refreshNonce,
+                        activeGate = refreshNonce > 0,
+                        tint = headerAccent
+                    ),
+                accentTint = headerAccent,
                 strongRim = true
             ) {
                 Row(
@@ -96,14 +129,40 @@ fun SystemScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Hệ thống", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
-                        Text(
-                            text = "Tư thế ${report.score}/100 • ${failedChecks.size} cảnh báo / ${report.checks.size} mục",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = FontFamily.Monospace,
-                            color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Tư thế",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                            )
+                            AnimatedTabularInt(
+                                targetValue = report.score,
+                                suffix = "/100",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                monospace = true,
+                                color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                            )
+                            Text(
+                                text = "• ${failedChecks.size} cảnh báo / ${report.checks.size} mục",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontFamily = FontFamily.Monospace,
+                                color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+                            )
+                        }
                     }
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = {
+                            SentinelHaptics.tick(view)
+                            refreshNonce++
+                            onRefresh()
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Kiểm tra lại", tint = SentinelColors.SignalEmerald)
                     }
                 }
@@ -138,7 +197,9 @@ fun SystemScreen(
                         }
                         failedChecks.forEachIndexed { idx, item ->
                             if (idx > 0) HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                            PostureRow(item = item)
+                            StaggeredReveal(index = idx, triggerKey = "failed_${report.score}_${failedChecks.size}") {
+                                PostureRow(item = item)
+                            }
                         }
                     }
                 }
@@ -160,17 +221,20 @@ fun SystemScreen(
             // Passed checks neatly tucked into an accordion
             if (passedChecks.isNotEmpty()) {
                 item(key = "sys_passed") {
+                    val passedExpanded = showPassedChecks || failedChecks.isEmpty()
                     LiquidGlassAccordion(
                         title = "Các mục đã đạt chuẩn",
                         subtitle = "${passedChecks.size}/${report.checks.size} lớp bảo vệ an toàn",
-                        expanded = showPassedChecks || failedChecks.isEmpty(),
+                        expanded = passedExpanded,
                         onToggle = { showPassedChecks = !showPassedChecks },
                         accentTint = SentinelColors.SignalEmerald,
                         badgeText = "${passedChecks.size}"
                     ) {
                         passedChecks.forEachIndexed { idx, item ->
                             if (idx > 0) HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                            PostureRow(item = item)
+                            StaggeredReveal(index = idx, triggerKey = "passed_$passedExpanded") {
+                                PostureRow(item = item)
+                            }
                         }
                     }
                 }
@@ -228,7 +292,12 @@ private fun PostureRow(item: PostureCheckItem) {
             ) {
                 Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = SentinelColors.TextPrimary, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
-                Text(item.status, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = FontFamily.Monospace)
+                Text(
+                    text = item.status,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = color,
+                    fontFamily = FontFamily.Monospace
+                )
             }
             Spacer(Modifier.height(1.dp))
             Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
@@ -243,6 +312,8 @@ private fun GeminiConfigAccordion(
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
+    val view = LocalView.current
+    val motionEnv = LocalSentinelMotionEnv.current
     val scope = rememberCoroutineScope()
     var geminiKey by remember { mutableStateOf(prefs.geminiApiKey) }
     var selectedModel by remember { mutableStateOf(prefs.geminiModel) }
@@ -257,6 +328,12 @@ private fun GeminiConfigAccordion(
         subtitle = if (geminiKey.isBlank()) "Đang chạy Offline Expert 3.0 (không cần key)" else "Online • $selectedModel ($thinkingLevel)",
         expanded = expanded,
         onToggle = onToggle,
+        modifier = Modifier.travelingBorderSheen(
+            active = isTestingKey,
+            cornerRadius = 22.dp,
+            primaryColor = SentinelColors.SignalCyan,
+            secondaryColor = SentinelColors.SignalViolet
+        ),
         accentTint = SentinelColors.SignalViolet
     ) {
         FlowRow(
@@ -300,7 +377,10 @@ private fun GeminiConfigAccordion(
             singleLine = true,
             visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
+                IconButton(onClick = {
+                    SentinelHaptics.tick(view)
+                    showGeminiKey = !showGeminiKey
+                }) {
                     Icon(
                         imageVector = if (showGeminiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = null,
@@ -318,6 +398,7 @@ private fun GeminiConfigAccordion(
         ) {
             LiquidGlassButton(
                 onClick = {
+                    SentinelHaptics.confirm(view)
                     prefs.geminiApiKey = geminiKey
                     prefs.geminiModel = selectedModel
                     prefs.geminiThinkingLevel = thinkingLevel
@@ -331,6 +412,7 @@ private fun GeminiConfigAccordion(
             }
             LiquidGlassTonalButton(
                 onClick = {
+                    SentinelHaptics.tick(view)
                     prefs.geminiApiKey = geminiKey
                     prefs.geminiModel = selectedModel
                     isTestingKey = true
@@ -341,13 +423,22 @@ private fun GeminiConfigAccordion(
                         }
                         testResult = res
                         isTestingKey = false
+                        if (res.first) {
+                            SentinelHaptics.confirm(view)
+                        } else {
+                            SentinelHaptics.reject(view)
+                        }
                     }
                 },
                 enabled = !isTestingKey && geminiKey.isNotBlank(),
                 accent = SentinelColors.SignalCyan
             ) {
                 if (isTestingKey) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = SentinelColors.SignalCyan)
+                    PulseStatusDot(
+                        active = true,
+                        color = SentinelColors.SignalCyan,
+                        modifier = Modifier.size(14.dp)
+                    )
                 } else {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = SentinelColors.SignalCyan, modifier = Modifier.size(15.dp))
                 }
@@ -355,11 +446,26 @@ private fun GeminiConfigAccordion(
                 Text(if (isTestingKey) "Đang thử" else "Test Key", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextPrimary)
             }
         }
-        if (savedGemini) {
+        AnimatedVisibility(
+            visible = savedGemini,
+            enter = SentinelMotion.sectionExpandEnter(motionEnv.reducedMotion),
+            exit = SentinelMotion.sectionExpandExit(motionEnv.reducedMotion)
+        ) {
             Text("Đã lưu cấu hình AI.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
-        testResult?.let { (ok, msg) ->
-            Text(msg, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = if (ok) SentinelColors.SignalEmerald else SentinelColors.SignalRed)
+        AnimatedVisibility(
+            visible = testResult != null,
+            enter = SentinelMotion.sectionExpandEnter(motionEnv.reducedMotion),
+            exit = SentinelMotion.sectionExpandExit(motionEnv.reducedMotion)
+        ) {
+            testResult?.let { (ok, msg) ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (ok) SentinelColors.SignalEmerald else SentinelColors.SignalRed
+                )
+            }
         }
     }
 }
@@ -370,6 +476,8 @@ private fun VirusTotalAccordion(
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
+    val view = LocalView.current
+    val motionEnv = LocalSentinelMotionEnv.current
     var apiKey by remember { mutableStateOf(prefs.virusTotalApiKey) }
     var showKey by remember { mutableStateOf(false) }
     var savedMsg by remember { mutableStateOf(false) }
@@ -391,7 +499,10 @@ private fun VirusTotalAccordion(
             singleLine = true,
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { showKey = !showKey }) {
+                IconButton(onClick = {
+                    SentinelHaptics.tick(view)
+                    showKey = !showKey
+                }) {
                     Icon(
                         imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = null,
@@ -405,6 +516,7 @@ private fun VirusTotalAccordion(
         )
         LiquidGlassButton(
             onClick = {
+                SentinelHaptics.confirm(view)
                 prefs.virusTotalApiKey = apiKey
                 savedMsg = true
             },
@@ -412,7 +524,11 @@ private fun VirusTotalAccordion(
         ) {
             Text("Lưu VirusTotal Key", fontWeight = FontWeight.SemiBold)
         }
-        if (savedMsg) {
+        AnimatedVisibility(
+            visible = savedMsg,
+            enter = SentinelMotion.sectionExpandEnter(motionEnv.reducedMotion),
+            exit = SentinelMotion.sectionExpandExit(motionEnv.reducedMotion)
+        ) {
             Text("Đã lưu khóa VirusTotal.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
     }
@@ -424,6 +540,8 @@ private fun RemoteIocAccordion(
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
+    val view = LocalView.current
+    val motionEnv = LocalSentinelMotionEnv.current
     var iocUrl by remember { mutableStateOf(prefs.iocRulesUrl) }
     var savedIoc by remember { mutableStateOf(false) }
 
@@ -452,6 +570,7 @@ private fun RemoteIocAccordion(
         ) {
             LiquidGlassButton(
                 onClick = {
+                    SentinelHaptics.confirm(view)
                     prefs.iocRulesUrl = iocUrl
                     savedIoc = true
                 },
@@ -463,6 +582,7 @@ private fun RemoteIocAccordion(
             }
             LiquidGlassTonalButton(
                 onClick = {
+                    SentinelHaptics.tick(view)
                     iocUrl = SentinelPrefs.DEFAULT_IOC_RULES_URL
                     prefs.iocRulesUrl = SentinelPrefs.DEFAULT_IOC_RULES_URL
                     savedIoc = true
@@ -471,7 +591,11 @@ private fun RemoteIocAccordion(
                 Text("Mặc định", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextPrimary)
             }
         }
-        if (savedIoc) {
+        AnimatedVisibility(
+            visible = savedIoc,
+            enter = SentinelMotion.sectionExpandEnter(motionEnv.reducedMotion),
+            exit = SentinelMotion.sectionExpandExit(motionEnv.reducedMotion)
+        ) {
             Text("Đã lưu nguồn IOC.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
     }

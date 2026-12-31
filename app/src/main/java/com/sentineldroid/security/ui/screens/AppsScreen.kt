@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -49,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sentineldroid.security.data.SentinelPrefs
@@ -61,8 +62,6 @@ import com.sentineldroid.security.ui.components.promptUninstallApp
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
 import com.sentineldroid.security.ui.theme.LiquidGlassChip
 import com.sentineldroid.security.ui.theme.LiquidGlassPill
-import com.sentineldroid.security.ui.theme.LiquidGlassSwitchRow
-import com.sentineldroid.security.ui.theme.LiquidGlassTonalButton
 import com.sentineldroid.security.ui.theme.SentinelColors
 import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.ui.theme.glassTextFieldColors
@@ -106,9 +105,10 @@ fun AppsScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Ultra-compact Header so installed apps appear immediately on screen
         item(key = "apps_header") {
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -121,39 +121,40 @@ fun AppsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Kiểm toán ứng dụng", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
-                        val hiddenCount = apps.count { it.isHiddenIcon }
+                        Text("Ứng dụng (${apps.size})", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
                         Text(
-                            text = "${apps.size} app • ${apps.count { it.isSideloaded }} sideload" +
-                                (if (hiddenCount > 0) " • $hiddenCount ẩn icon" else ""),
+                            text = "${apps.count { it.isSideloaded }} sideload • ${apps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }} rủi ro cao",
                             style = MaterialTheme.typography.labelMedium,
                             color = SentinelColors.TextSecondary
                         )
                     }
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại ứng dụng", tint = SentinelColors.SignalEmerald)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onBatchScanRisky,
+                            enabled = !isBatchScanning && !isLoading && apps.isNotEmpty(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            if (isBatchScanning) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = SentinelColors.SignalViolet)
+                            } else {
+                                Icon(Icons.Rounded.Radar, contentDescription = "Quét sâu hàng loạt", tint = SentinelColors.SignalViolet, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        IconButton(
+                            onClick = { onToggleIncludeSystem(!includeSystem) },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Android,
+                                contentDescription = if (includeSystem) "Ẩn app hệ thống" else "Hiện app hệ thống",
+                                tint = if (includeSystem) SentinelColors.SignalCyan else SentinelColors.TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(onClick = onRefresh, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = SentinelColors.SignalEmerald, modifier = Modifier.size(20.dp))
+                        }
                     }
-                }
-
-                // Batch Deep Scan for high-risk & sideloaded apps
-                LiquidGlassTonalButton(
-                    onClick = onBatchScanRisky,
-                    enabled = !isBatchScanning && !isLoading && apps.isNotEmpty(),
-                    accent = SentinelColors.SignalViolet,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isBatchScanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = SentinelColors.SignalViolet)
-                    } else {
-                        Icon(Icons.Rounded.Radar, contentDescription = null, tint = SentinelColors.SignalViolet, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (isBatchScanning) "Đang quét sâu DEX & IOC hàng loạt..." else "Quét sâu nhanh các app rủi ro / sideload",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SentinelColors.TextPrimary
-                    )
                 }
 
                 if (isBatchScanning) {
@@ -164,7 +165,6 @@ fun AppsScreen(
                         trackColor = SentinelColors.GlassRimSoft
                     )
                 }
-
                 batchSummaryMsg?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalCyan)
                 }
@@ -172,60 +172,36 @@ fun AppsScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Tìm tên app hoặc package...", style = MaterialTheme.typography.bodyMedium) },
+                    placeholder = { Text("Tìm ứng dụng...", style = MaterialTheme.typography.bodyMedium) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = SentinelColors.TextSecondary, modifier = Modifier.size(18.dp)) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
                         {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Xóa tìm kiếm", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = SentinelColors.TextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     } else null,
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(15.dp),
                     colors = glassTextFieldColors(SentinelColors.SignalCyan),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    LiquidGlassChip("Tất cả (${apps.size})", filterMode == 0, { filterMode = 0 }, accent = SentinelColors.SignalCyan)
-                    LiquidGlassChip(
-                        "Rủi ro (${apps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }})",
-                        filterMode == 1,
-                        { filterMode = 1 },
-                        accent = SentinelColors.SignalRed
-                    )
-                    LiquidGlassChip(
-                        "Sideload (${apps.count { it.isSideloaded }})",
-                        filterMode == 2,
-                        { filterMode = 2 },
-                        accent = SentinelColors.SignalAmber
-                    )
-                    LiquidGlassChip(
-                        "Ẩn/Debug (${apps.count { it.isHiddenIcon || it.isDebugCert }})",
-                        filterMode == 3,
-                        { filterMode = 3 },
-                        accent = SentinelColors.SignalViolet
-                    )
-                    LiquidGlassChip(
-                        "Bypass VPN (${bypassPackages.size})",
-                        filterMode == 4,
-                        { filterMode = 4 },
-                        accent = SentinelColors.SignalEmerald
-                    )
+                // Single horizontal scrollable row of filter chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { LiquidGlassChip("Tất cả", filterMode == 0, { filterMode = 0 }, accent = SentinelColors.SignalCyan) }
+                    item {
+                        LiquidGlassChip(
+                            "Rủi ro (${apps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }})",
+                            filterMode == 1,
+                            { filterMode = 1 },
+                            accent = SentinelColors.SignalRed
+                        )
+                    }
+                    item { LiquidGlassChip("Sideload (${apps.count { it.isSideloaded }})", filterMode == 2, { filterMode = 2 }, accent = SentinelColors.SignalAmber) }
+                    item { LiquidGlassChip("Ẩn/Debug (${apps.count { it.isHiddenIcon || it.isDebugCert }})", filterMode == 3, { filterMode = 3 }, accent = SentinelColors.SignalViolet) }
+                    item { LiquidGlassChip("Bypass (${bypassPackages.size})", filterMode == 4, { filterMode = 4 }, accent = SentinelColors.SignalEmerald) }
                 }
-
-                HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                LiquidGlassSwitchRow(
-                    title = "Bao gồm ứng dụng hệ thống (OEM)",
-                    subtitle = if (includeSystem) "Đang quét cả app cài sẵn của hệ điều hành" else "Chỉ quét ứng dụng người dùng tự cài",
-                    checked = includeSystem,
-                    accent = SentinelColors.SignalCyan,
-                    onCheckedChange = onToggleIncludeSystem
-                )
             }
         }
 
@@ -238,12 +214,7 @@ fun AppsScreen(
         } else if (filtered.isEmpty()) {
             item(key = "apps_empty") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), accentTint = SentinelColors.TextSecondary) {
-                    Text(
-                        "Không có ứng dụng nào khớp bộ lọc.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SentinelColors.TextSecondary,
-                        modifier = Modifier.padding(vertical = SentinelSpacing.sm)
-                    )
+                    Text("Không có ứng dụng nào khớp bộ lọc.", style = MaterialTheme.typography.bodyMedium, color = SentinelColors.TextSecondary)
                 }
             }
         } else {
@@ -256,25 +227,25 @@ fun AppsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlassSurface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(18.dp),
                             accentTint = color,
-                            topAlpha = if (expanded) 0.19f else 0.12f,
+                            topAlpha = if (expanded) 0.18f else 0.12f,
                             bottomAlpha = 0.04f,
                             strongRim = expanded
                         )
                         .clickable { expandedPkg = if (expanded) null else app.packageName }
-                        .padding(SentinelSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .width(4.dp)
-                                .height(42.dp)
+                                .width(3.5.dp)
+                                .height(36.dp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(color)
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = app.appName,
@@ -283,10 +254,16 @@ fun AppsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val metaLine = buildString {
+                                append(app.installer)
+                                if (app.grantedRiskyPermissions.isNotEmpty()) append(" • ${app.grantedRiskyPermissions.size} quyền cấp")
+                                if (app.isHiddenIcon) append(" • Ẩn icon")
+                                if (app.isDebugCert) append(" • Debug")
+                                if (isBypassed) append(" • Bypass")
+                            }
                             Text(
-                                text = "${app.packageName} • SDK ${app.targetSdk}",
+                                text = metaLine,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
                                 color = SentinelColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -296,34 +273,13 @@ fun AppsScreen(
                         LiquidGlassPill(text = "${app.riskScore}", color = color)
                     }
 
-                    // Compact status indicator badges
-                    val hasBadges = app.grantedRiskyPermissions.isNotEmpty() || app.isHiddenIcon || app.isDebugCert || isBypassed
-                    if (hasBadges) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (app.grantedRiskyPermissions.isNotEmpty()) {
-                                LiquidGlassPill(text = "ĐÃ CẤP ${app.grantedRiskyPermissions.size} QUYỀN", color = SentinelColors.SignalAmber)
-                            }
-                            if (app.isHiddenIcon) {
-                                LiquidGlassPill(text = "ẨN ICON", color = SentinelColors.SignalRed)
-                            }
-                            if (app.isDebugCert) {
-                                LiquidGlassPill(text = "DEBUG CERT", color = SentinelColors.SignalRed)
-                            }
-                            if (isBypassed) {
-                                LiquidGlassPill(text = "BYPASS VPN", color = SentinelColors.SignalCyan)
-                            }
-                        }
-                    }
-
                     AnimatedVisibility(visible = expanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             HorizontalDivider(color = SentinelColors.GlassRimSoft)
                             Text(
-                                text = "Phiên bản: ${app.versionName} • Nguồn: ${app.installer}",
+                                text = "${app.packageName} • v${app.versionName} • SDK ${app.targetSdk}",
                                 style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
                                 color = SentinelColors.TextSecondary
                             )
                             if (app.certSubject.isNotBlank()) {
@@ -332,16 +288,10 @@ fun AppsScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace,
                                     color = if (app.isDebugCert) SentinelColors.SignalRed else SentinelColors.TextSecondary,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = "APK SHA-256: ${app.apkSha256.take(24)}...",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = SentinelColors.SignalCyan
-                            )
                             if (app.reasons.isNotEmpty()) {
                                 app.reasons.forEach { reason ->
                                     Text("• $reason", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
@@ -349,7 +299,7 @@ fun AppsScreen(
                             }
                             if (app.riskyPermissions.isNotEmpty()) {
                                 Text(
-                                    text = "Quyền nhạy cảm: ${app.riskyPermissions.joinToString(", ")}",
+                                    text = "Quyền: ${app.riskyPermissions.joinToString(", ")}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = SentinelColors.TextPrimary
                                 )
@@ -360,14 +310,14 @@ fun AppsScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 LiquidGlassChip(
-                                    label = "Quét sâu APK",
+                                    label = "Quét sâu",
                                     selected = true,
                                     onClick = { onDeepScanApp(app.packageName) },
                                     accent = SentinelColors.SignalEmerald,
                                     leadingIcon = Icons.Rounded.Security
                                 )
                                 LiquidGlassChip(
-                                    label = if (isBypassed) "Bỏ Bypass VPN" else "Bỏ qua VPN",
+                                    label = if (isBypassed) "Bỏ Bypass" else "Bypass VPN",
                                     selected = isBypassed,
                                     onClick = {
                                         prefs.setVpnBypassPackage(app.packageName, !isBypassed)
@@ -393,7 +343,7 @@ fun AppsScreen(
                                 )
                                 if (!app.isSystem) {
                                     LiquidGlassChip(
-                                        label = "Gỡ cài đặt",
+                                        label = "Gỡ app",
                                         selected = false,
                                         onClick = { promptUninstallApp(context, app.packageName) },
                                         accent = SentinelColors.SignalRed,

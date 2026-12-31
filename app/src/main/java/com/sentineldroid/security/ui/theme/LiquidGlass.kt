@@ -1,6 +1,7 @@
 package com.sentineldroid.security.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -41,6 +42,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -87,8 +91,7 @@ data class LiquidDockTab(
 )
 
 /**
- * Multi-orb refractive Liquid Glass 3.0 backdrop with reactive protection/AI aura,
- * caustic specular horizon glow, and subtle micro-grid optical depth.
+ * Multi-orb refractive Liquid Glass 3.0 backdrop with reactive protection/AI aura.
  */
 @Composable
 fun LiquidGlassBackdrop(
@@ -99,28 +102,28 @@ fun LiquidGlassBackdrop(
 ) {
     val transition = rememberInfiniteTransition(label = "liquid_orbs_v3")
     val driftX by transition.animateFloat(
-        initialValue = -0.08f,
-        targetValue = 0.08f,
+        initialValue = -0.07f,
+        targetValue = 0.07f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 10_500, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 11_000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orb_drift_x"
     )
     val driftY by transition.animateFloat(
-        initialValue = -0.06f,
-        targetValue = 0.06f,
+        initialValue = -0.05f,
+        targetValue = 0.05f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 13_500, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 14_000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orb_drift_y"
     )
     val pulse by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.12f,
+        initialValue = 0.93f,
+        targetValue = 1.09f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7_800, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 8_000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orb_pulse"
@@ -132,12 +135,12 @@ fun LiquidGlassBackdrop(
             armed -> SentinelColors.OrbEmerald
             else -> SentinelColors.OrbAmber
         },
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 650),
         label = "primary_orb_tint"
     )
     val secondaryOrbColor by animateColorAsState(
         targetValue = if (aiActive) SentinelColors.OrbCyan else SentinelColors.OrbBlue,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 650),
         label = "secondary_orb_tint"
     )
 
@@ -160,9 +163,8 @@ fun LiquidGlassBackdrop(
             val w = size.width
             val h = size.height
 
-            // Top specular caustic aurora horizon
-            val cTop = Offset(w * (0.50f + driftX * 0.5f), -h * 0.05f)
-            val rTop = w * 0.92f
+            val cTop = Offset(w * (0.50f + driftX * 0.4f), -h * 0.05f)
+            val rTop = w * 0.90f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(SentinelColors.OrbIndigo, Color.Transparent),
@@ -173,9 +175,8 @@ fun LiquidGlassBackdrop(
                 center = cTop
             )
 
-            // Primary reactive protection orb (top-left)
-            val c1 = Offset(w * (0.14f + driftX), h * (0.14f + driftY))
-            val r1 = w * 0.78f * pulse
+            val c1 = Offset(w * (0.14f + driftX), h * (0.13f + driftY))
+            val r1 = w * 0.76f * pulse
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(primaryOrbColor, Color.Transparent),
@@ -186,9 +187,8 @@ fun LiquidGlassBackdrop(
                 center = c1
             )
 
-            // Secondary refractive sapphire/cyan orb (mid-right)
-            val c2 = Offset(w * (0.88f - driftX), h * (0.43f - driftY))
-            val r2 = w * 0.74f
+            val c2 = Offset(w * (0.88f - driftX), h * (0.44f - driftY))
+            val r2 = w * 0.72f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(secondaryOrbColor, Color.Transparent),
@@ -199,22 +199,8 @@ fun LiquidGlassBackdrop(
                 center = c2
             )
 
-            // Deep violet optical refraction orb (mid-left)
-            val cMid = Offset(w * (0.22f - driftY), h * (0.64f + driftX))
-            val rMid = w * 0.58f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(SentinelColors.OrbViolet.copy(alpha = 0.22f), Color.Transparent),
-                    center = cMid,
-                    radius = rMid
-                ),
-                radius = rMid,
-                center = cMid
-            )
-
-            // Bottom floating dock refraction glow
-            val c3 = Offset(w * (0.52f + driftY), h * (0.91f - driftX))
-            val r3 = w * 0.76f * pulse
+            val c3 = Offset(w * (0.50f + driftY), h * (0.91f - driftX))
+            val r3 = w * 0.74f * pulse
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(SentinelColors.OrbCyan, Color.Transparent),
@@ -226,43 +212,23 @@ fun LiquidGlassBackdrop(
             )
         }
 
-        // Ultra-subtle optical glass micro-grid near top viewport for precision instrument feel
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val step = 28.dp.toPx()
-            val maxY = size.height * 0.36f
-            var y = step
-            while (y < maxY) {
-                val alpha = (1f - (y / maxY)) * 0.035f
-                drawLine(
-                    color = SentinelColors.GlassHighlight.copy(alpha = alpha),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 0.6.dp.toPx()
-                )
-                y += step
-            }
-        }
-
         content()
     }
 }
 
 /**
- * Optical Liquid Glass 3.0 surface modifier:
- * - Translucent vertical glass body with curved upper specular sheen
- * - Prismatic cold-refraction diagonal rim border (bright white -> ice cyan -> accent -> soft silver)
- * - Inner top Fresnel specular crest & subtle lower bounce light
+ * Optical Liquid Glass 3.0 surface modifier with translucent fill, prismatic rim & Fresnel crests.
  */
 fun Modifier.liquidGlassSurface(
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     accentTint: Color = Color.Transparent,
-    topAlpha: Float = 0.19f,
-    bottomAlpha: Float = 0.07f,
-    rimWidth: Dp = 1.15.dp,
+    topAlpha: Float = 0.18f,
+    bottomAlpha: Float = 0.06f,
+    rimWidth: Dp = 1.1.dp,
     strongRim: Boolean = false
 ): Modifier {
     val bottomTint = if (accentTint != Color.Transparent) {
-        accentTint.copy(alpha = if (strongRim) 0.13f else 0.09f)
+        accentTint.copy(alpha = if (strongRim) 0.12f else 0.08f)
     } else {
         SentinelColors.GlassHighlight.copy(alpha = bottomAlpha)
     }
@@ -278,17 +244,17 @@ fun Modifier.liquidGlassSurface(
         listOf(
             SentinelColors.GlassRimBright,
             SentinelColors.GlassRimPrismatic,
-            if (accentTint != Color.Transparent) accentTint.copy(alpha = 0.50f) else SentinelColors.GlassRimMid,
+            if (accentTint != Color.Transparent) accentTint.copy(alpha = 0.48f) else SentinelColors.GlassRimMid,
             SentinelColors.GlassRimSoft,
             SentinelColors.GlassRimMid
         )
     } else {
         listOf(
             SentinelColors.GlassRimMid,
-            SentinelColors.GlassRimPrismatic.copy(alpha = 0.28f),
-            if (accentTint != Color.Transparent) accentTint.copy(alpha = 0.28f) else SentinelColors.GlassRimSoft,
+            SentinelColors.GlassRimPrismatic.copy(alpha = 0.25f),
+            if (accentTint != Color.Transparent) accentTint.copy(alpha = 0.26f) else SentinelColors.GlassRimSoft,
             SentinelColors.GlassRimSoft,
-            SentinelColors.GlassRimMid.copy(alpha = 0.22f)
+            SentinelColors.GlassRimMid.copy(alpha = 0.20f)
         )
     }
     return this
@@ -296,14 +262,13 @@ fun Modifier.liquidGlassSurface(
         .background(brush = fillBrush, shape = shape)
         .drawWithContent {
             drawContent()
-            val inset = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
+            val inset = 18.dp.toPx().coerceAtMost(size.width * 0.24f)
             if (size.width > inset * 2f) {
-                // Upper curved Fresnel specular highlight
                 val topCrest = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
                         if (strongRim) SentinelColors.GlassFresnel else SentinelColors.GlassRimMid,
-                        SentinelColors.GlassPrismaticCyan.copy(alpha = if (strongRim) 0.42f else 0.22f),
+                        SentinelColors.GlassPrismaticCyan.copy(alpha = if (strongRim) 0.38f else 0.20f),
                         Color.Transparent
                     ),
                     startX = inset,
@@ -313,25 +278,7 @@ fun Modifier.liquidGlassSurface(
                     brush = topCrest,
                     start = Offset(inset, 1.dp.toPx()),
                     end = Offset(size.width - inset, 1.dp.toPx()),
-                    strokeWidth = 1.2.dp.toPx()
-                )
-
-                // Subtle lower bounce refraction crest
-                val bounceColor = if (accentTint != Color.Transparent) {
-                    accentTint.copy(alpha = if (strongRim) 0.34f else 0.18f)
-                } else {
-                    SentinelColors.GlassRimSoft
-                }
-                val bottomCrest = Brush.horizontalGradient(
-                    colors = listOf(Color.Transparent, bounceColor, Color.Transparent),
-                    startX = inset * 1.4f,
-                    endX = size.width - inset * 1.4f
-                )
-                drawLine(
-                    brush = bottomCrest,
-                    start = Offset(inset * 1.4f, size.height - 1.dp.toPx()),
-                    end = Offset(size.width - inset * 1.4f, size.height - 1.dp.toPx()),
-                    strokeWidth = 1.dp.toPx()
+                    strokeWidth = 1.1.dp.toPx()
                 )
             }
         }
@@ -342,16 +289,13 @@ fun Modifier.liquidGlassSurface(
         )
 }
 
-/**
- * Standard frosted Liquid Glass 3.0 container card used across all screens.
- */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     accentTint: Color = SentinelColors.SignalBlue,
     strongRim: Boolean = false,
-    shape: Shape = RoundedCornerShape(24.dp),
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
+    contentPadding: PaddingValues = PaddingValues(14.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(8.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -360,8 +304,8 @@ fun LiquidGlassCard(
             .liquidGlassSurface(
                 shape = shape,
                 accentTint = accentTint,
-                topAlpha = if (strongRim) 0.21f else 0.14f,
-                bottomAlpha = 0.06f,
+                topAlpha = if (strongRim) 0.20f else 0.14f,
+                bottomAlpha = 0.05f,
                 strongRim = strongRim
             )
             .padding(contentPadding),
@@ -371,8 +315,168 @@ fun LiquidGlassCard(
 }
 
 /**
- * Tactile spring-animated primary Liquid Glass button with illuminated translucent body.
+ * Sliding Liquid Glass segmented control for switching sub-sections in one tap without long scrolling.
  */
+@Composable
+fun LiquidGlassSegmentedBar(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = SentinelColors.SignalEmerald
+) {
+    val barShape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .liquidGlassSurface(
+                shape = barShape,
+                accentTint = accent,
+                topAlpha = 0.15f,
+                bottomAlpha = 0.04f,
+                strongRim = false
+            )
+            .padding(3.dp)
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val count = items.size.coerceAtLeast(1)
+            val segWidth = maxWidth / count
+            val pillOffset by animateDpAsState(
+                targetValue = segWidth * selectedIndex.coerceIn(0, count - 1),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "segment_lens_x"
+            )
+            val lensShape = RoundedCornerShape(16.dp)
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .width(segWidth)
+                    .fillMaxHeight()
+                    .clip(lensShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.34f),
+                                accent.copy(alpha = 0.16f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                SentinelColors.GlassRimBright,
+                                accent.copy(alpha = 0.55f),
+                                SentinelColors.GlassRimSoft
+                            )
+                        ),
+                        shape = lensShape
+                    )
+            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                items.forEachIndexed { idx, title ->
+                    val isSelected = idx == selectedIndex
+                    val interaction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = { onSelect(idx) }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) SentinelColors.TextPrimary else SentinelColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Collapsible Liquid Glass accordion card keeping complex sections compact until expanded.
+ */
+@Composable
+fun LiquidGlassAccordion(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentTint: Color = SentinelColors.SignalCyan,
+    badgeText: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val arrowRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "accordion_arrow"
+    )
+    LiquidGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        accentTint = accentTint,
+        strongRim = expanded,
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 42.dp)
+                .clickable(onClick = onToggle),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SentinelColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SentinelColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            if (badgeText != null) {
+                LiquidGlassPill(text = badgeText, color = accentTint)
+                Spacer(Modifier.width(6.dp))
+            }
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Thu gọn" else "Mở rộng",
+                tint = SentinelColors.TextSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = arrowRot }
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                content()
+            }
+        }
+    }
+}
+
 @Composable
 fun LiquidGlassButton(
     onClick: () -> Unit,
@@ -380,7 +484,7 @@ fun LiquidGlassButton(
     accent: Color = SentinelColors.SignalEmerald,
     contentColor: Color = SentinelColors.OnSignalEmerald,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -397,7 +501,7 @@ fun LiquidGlassButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .heightIn(min = 48.dp)
+            .heightIn(min = 46.dp)
             .clip(shape)
             .background(
                 brush = Brush.verticalGradient(
@@ -423,7 +527,7 @@ fun LiquidGlassButton(
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -433,16 +537,13 @@ fun LiquidGlassButton(
     }
 }
 
-/**
- * Secondary translucent Liquid Glass tonal button with prismatic specular rim.
- */
 @Composable
 fun LiquidGlassTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accent: Color = SentinelColors.SignalBlue,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(15.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -459,12 +560,12 @@ fun LiquidGlassTonalButton(
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.5f
             }
-            .heightIn(min = 44.dp)
+            .heightIn(min = 42.dp)
             .liquidGlassSurface(
                 shape = shape,
                 accentTint = accent,
                 topAlpha = 0.16f,
-                bottomAlpha = 0.06f,
+                bottomAlpha = 0.05f,
                 strongRim = false
             )
             .clickable(
@@ -473,16 +574,13 @@ fun LiquidGlassTonalButton(
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
 }
 
-/**
- * Frosted Liquid Glass selectable pill chip with spring tactile bounce.
- */
 @Composable
 fun LiquidGlassChip(
     label: String,
@@ -519,19 +617,19 @@ fun LiquidGlassChip(
     } else {
         Brush.linearGradient(
             colors = listOf(
-                SentinelColors.GlassRimMid.copy(alpha = 0.55f),
+                SentinelColors.GlassRimMid.copy(alpha = 0.50f),
                 SentinelColors.GlassRimSoft
             )
         )
     }
     Row(
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 34.dp)
             .clip(chipShape)
             .background(brush = bgBrush, shape = chipShape)
             .border(width = 1.dp, brush = borderBrush, shape = chipShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -555,7 +653,7 @@ fun LiquidGlassChip(
 }
 
 /**
- * Floating Liquid Glass 3.0 Navigation Capsule Dock with spring-animated sliding liquid lens.
+ * Compact Floating Liquid Glass 3.0 Navigation Capsule Dock with sliding liquid lens.
  */
 @Composable
 fun LiquidGlassDock(
@@ -565,15 +663,15 @@ fun LiquidGlassDock(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dockShape = RoundedCornerShape(30.dp)
+    val dockShape = RoundedCornerShape(28.dp)
     val accent = if (armed) SentinelColors.SignalEmerald else SentinelColors.SignalBlue
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .height(66.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .height(62.dp)
             .clip(dockShape)
             .background(
                 brush = Brush.verticalGradient(
@@ -585,12 +683,12 @@ fun LiquidGlassDock(
                 )
             )
             .border(
-                width = 1.2.dp,
+                width = 1.15.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
                         SentinelColors.GlassRimBright,
                         SentinelColors.GlassRimPrismatic,
-                        accent.copy(alpha = 0.45f),
+                        accent.copy(alpha = 0.44f),
                         SentinelColors.GlassRimSoft,
                         SentinelColors.GlassRimMid
                     )
@@ -611,8 +709,7 @@ fun LiquidGlassDock(
                 label = "dock_liquid_lens_x"
             )
 
-            // Sliding Liquid Glass Optical Lens behind selected tab
-            val lensShape = RoundedCornerShape(24.dp)
+            val lensShape = RoundedCornerShape(22.dp)
             Box(
                 modifier = Modifier
                     .offset(x = lensOffset)
@@ -623,7 +720,7 @@ fun LiquidGlassDock(
                     .background(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                SentinelColors.GlassHighlight.copy(alpha = 0.26f),
+                                SentinelColors.GlassHighlight.copy(alpha = 0.24f),
                                 accent.copy(alpha = 0.20f),
                                 accent.copy(alpha = 0.08f)
                             )
@@ -646,13 +743,13 @@ fun LiquidGlassDock(
                 tabs.forEach { tab ->
                     val isSelected = selectedIndex == tab.index
                     val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.14f else 1.0f,
+                        targetValue = if (isSelected) 1.12f else 1.0f,
                         animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
                         label = "dock_icon_scale_${tab.index}"
                     )
                     val tint by animateColorAsState(
                         targetValue = if (isSelected) accent else SentinelColors.TextSecondary,
-                        animationSpec = tween(220),
+                        animationSpec = tween(200),
                         label = "dock_tint_${tab.index}"
                     )
                     val interaction = remember { MutableInteractionSource() }
@@ -674,7 +771,7 @@ fun LiquidGlassDock(
                                 contentDescription = tab.label,
                                 tint = tint,
                                 modifier = Modifier
-                                    .size(21.dp)
+                                    .size(20.dp)
                                     .graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
@@ -691,7 +788,7 @@ fun LiquidGlassDock(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelMedium,
@@ -707,9 +804,6 @@ fun LiquidGlassDock(
     }
 }
 
-/**
- * Compact frosted Liquid Glass capsule badge for telemetry tags, QTYPEs, and status indicators.
- */
 @Composable
 fun LiquidGlassPill(
     text: String,
@@ -725,7 +819,7 @@ fun LiquidGlassPill(
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         color.copy(alpha = 0.24f),
-                        color.copy(alpha = 0.11f)
+                        color.copy(alpha = 0.10f)
                     )
                 )
             )
@@ -733,13 +827,13 @@ fun LiquidGlassPill(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        color.copy(alpha = 0.56f),
+                        color.copy(alpha = 0.54f),
                         SentinelColors.GlassRimSoft
                     )
                 ),
                 shape = pillShape
             )
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -764,15 +858,15 @@ fun GlassMetricTile(
     Column(
         modifier = modifier
             .liquidGlassSurface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(15.dp),
                 accentTint = accent,
-                topAlpha = 0.15f,
-                bottomAlpha = 0.05f,
+                topAlpha = 0.14f,
+                bottomAlpha = 0.04f,
                 strongRim = false
             )
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Text(
             text = label,
@@ -804,7 +898,7 @@ fun LiquidGlassSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 46.dp)
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -820,7 +914,9 @@ fun LiquidGlassSwitchRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (checked) accent else SentinelColors.TextSecondary
+                color = if (checked) accent else SentinelColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(SentinelSpacing.sm))
@@ -832,9 +928,6 @@ fun LiquidGlassSwitchRow(
     }
 }
 
-/**
- * Precision sapphire-glass radial security gauge with 36 calibrated optical tick marks.
- */
 @Composable
 fun SecurityRingGauge(
     score: Int,
@@ -843,7 +936,7 @@ fun SecurityRingGauge(
 ) {
     val sweep by animateFloatAsState(
         targetValue = (score.coerceIn(0, 100) / 100f) * 260f,
-        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 640, easing = FastOutSlowInEasing),
         label = "ring_gauge_sweep"
     )
     Box(
@@ -851,47 +944,42 @@ fun SecurityRingGauge(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 8.dp.toPx()
-            val inset = strokePx / 2f + 7.dp.toPx()
+            val strokePx = 7.5.dp.toPx()
+            val inset = strokePx / 2f + 6.dp.toPx()
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val outerR = size.minDimension / 2f - 1.dp.toPx()
 
-            // Inner sapphire glass dial tint
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(color.copy(alpha = 0.14f), Color.Transparent),
                     center = center,
-                    radius = outerR * 0.86f
+                    radius = outerR * 0.85f
                 ),
-                radius = outerR * 0.86f,
+                radius = outerR * 0.85f,
                 center = center
             )
 
-            // Outer calibrated optical tick marks (27 ticks across 260 deg)
-            val tickCount = 27
+            val tickCount = 24
             for (i in 0..tickCount) {
                 val deg = 140f + (260f * i / tickCount)
                 val rad = Math.toRadians(deg.toDouble())
                 val lit = (260f * i / tickCount) <= sweep
-                val innerTick = outerR - 3.5.dp.toPx()
-                val start = Offset(
-                    x = center.x + (innerTick * cos(rad)).toFloat(),
-                    y = center.y + (innerTick * sin(rad)).toFloat()
-                )
-                val end = Offset(
-                    x = center.x + (outerR * cos(rad)).toFloat(),
-                    y = center.y + (outerR * sin(rad)).toFloat()
-                )
+                val innerTick = outerR - 3.dp.toPx()
                 drawLine(
-                    color = if (lit) color.copy(alpha = 0.85f) else SentinelColors.GlassRimSoft,
-                    start = start,
-                    end = end,
-                    strokeWidth = if (i % 9 == 0) 1.6.dp.toPx() else 1.dp.toPx(),
+                    color = if (lit) color.copy(alpha = 0.82f) else SentinelColors.GlassRimSoft,
+                    start = Offset(
+                        center.x + (innerTick * cos(rad)).toFloat(),
+                        center.y + (innerTick * sin(rad)).toFloat()
+                    ),
+                    end = Offset(
+                        center.x + (outerR * cos(rad)).toFloat(),
+                        center.y + (outerR * sin(rad)).toFloat()
+                    ),
+                    strokeWidth = if (i % 8 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
 
-            // Track arc
             drawArc(
                 color = SentinelColors.GlassRimSoft,
                 startAngle = 140f,
@@ -902,16 +990,15 @@ fun SecurityRingGauge(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            // Active luminous halo + specular gradient arc
             if (sweep > 1f) {
                 drawArc(
-                    color = color.copy(alpha = 0.26f),
+                    color = color.copy(alpha = 0.25f),
                     startAngle = 140f,
                     sweepAngle = sweep,
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,
-                    style = Stroke(width = strokePx * 1.8f, cap = StrokeCap.Round)
+                    style = Stroke(width = strokePx * 1.75f, cap = StrokeCap.Round)
                 )
                 drawArc(
                     brush = Brush.sweepGradient(
@@ -938,7 +1025,7 @@ fun SecurityRingGauge(
                 color = SentinelColors.TextPrimary
             )
             Text(
-                text = "/ 100",
+                text = "/100",
                 style = MaterialTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
                 color = SentinelColors.TextSecondary
@@ -947,9 +1034,6 @@ fun SecurityRingGauge(
     }
 }
 
-/**
- * 30-bar optical DNS traffic visualizer color-coded by Safe/Cache (Emerald), Ad/Tracker (Amber), Threat (Red).
- */
 @Composable
 fun LiveTrafficVisualizer(
     logs: List<DnsLogEntry>,
@@ -1002,9 +1086,6 @@ fun LiveTrafficVisualizer(
     }
 }
 
-/**
- * Subtle diagonal specular sheen sweeping periodically across a glass surface.
- */
 fun Modifier.glassShimmer(
     active: Boolean = true,
     durationMs: Int = 4600,
@@ -1038,9 +1119,6 @@ fun Modifier.glassShimmer(
     }
 }
 
-/**
- * Pulsing radar/sonar status indicator dot for active protection telemetry.
- */
 @Composable
 fun PulseStatusDot(
     active: Boolean,
@@ -1083,9 +1161,6 @@ fun PulseStatusDot(
     }
 }
 
-/**
- * Horizontal glowing laser sweep overlay shown while scanning APK/ZIP archives.
- */
 @Composable
 fun LaserScanOverlay(
     color: Color,
@@ -1109,8 +1184,8 @@ fun LaserScanOverlay(
                 color.copy(alpha = 0.30f),
                 Color.Transparent
             ),
-            startY = (y - 26.dp.toPx()).coerceAtLeast(0f),
-            endY = (y + 26.dp.toPx()).coerceAtMost(size.height)
+            startY = (y - 24.dp.toPx()).coerceAtLeast(0f),
+            endY = (y + 24.dp.toPx()).coerceAtMost(size.height)
         )
         drawRect(brush = glowBrush)
         drawLine(

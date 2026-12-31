@@ -62,7 +62,7 @@ fun SentinelBootSplash(
             "[INIT] Nhân VPN Dual-Stack, Keep-Alive DoH & DNSSEC...",
             "[INIT] Nạp Threat Feed, Granular AdBlock & Bloom O(k)...",
             "[INIT] Khởi chạy AI Security Agent 3.0 (MITRE v15)...",
-            "[READY] Liquid Glass 3.0 v12.0 sẵn sàng bảo vệ."
+            "[READY] Liquid Glass 3.0 v12.1 sẵn sàng bảo vệ."
         )
     }
     var stageIdx by remember { mutableIntStateOf(0) }
@@ -200,7 +200,7 @@ fun SentinelBootSplash(
                 )
                 Spacer(Modifier.height(6.dp))
                 LiquidGlassPill(
-                    text = "LIQUID GLASS 3.0 • v12.0",
+                    text = "LIQUID GLASS 3.0 • v12.1",
                     color = SentinelColors.SignalCyan
                 )
                 Spacer(Modifier.height(SentinelSpacing.xl))

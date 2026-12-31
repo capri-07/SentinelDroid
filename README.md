@@ -1,9 +1,9 @@
-# SentinelDroid v12.0 — Liquid Glass 3.0
+# SentinelDroid v12.1 — Liquid Glass 3.0
 
-**Bảo vệ Android 10+ gọn nhẹ, không quảng cáo, không theo dõi — mã nguồn mở hoàn toàn.**  
-Giao diện **Liquid Glass 3.0** khúc xạ quang học kết hợp tường lửa **VPN Dual-Stack + DoH RFC 8484 Keep-Alive**, chặn quảng cáo/tracker đa tầng, quét APK/chứng chỉ chuyên sâu và **AI Security Agent 3.0**.
+**Bảo vệ Android 10+ gọn nhẹ, dễ dùng, không quảng cáo, không theo dõi — mã nguồn mở hoàn toàn.**  
+Giao diện **Liquid Glass 3.0** tinh gọn với thanh phân khu trượt mượt (`Segmented Bar`), ngăn gập thông minh (`Accordion`), tường lửa **VPN Dual-Stack + DoH RFC 8484 Keep-Alive**, chặn quảng cáo/tracker đa tầng, quét APK/chứng chỉ chuyên sâu và **AI Security Agent 3.0**.
 
-**[Tải ngay SentinelDroid v12.0 (APK)](https://github.com/capri-07/SentinelDroid/releases/latest)**
+**[Tải ngay SentinelDroid v12.1 (APK)](https://github.com/capri-07/SentinelDroid/releases/latest)**
 
 ---
 
@@ -48,11 +48,11 @@ Giao diện **Liquid Glass 3.0** khúc xạ quang học kết hợp tường l�
 
 ## Cài đặt & Cập nhật
 
-1. Tải **`SentinelDroid-v12.0.apk`** tại **[GitHub Releases (Latest)](https://github.com/capri-07/SentinelDroid/releases/latest)**.
+1. Tải **`SentinelDroid-v12.1.apk`** tại **[GitHub Releases (Latest)](https://github.com/capri-07/SentinelDroid/releases/latest)**.
 2. Mở file APK để cài đặt (hoặc bấm **Cập nhật ngay** trực tiếp trong app nếu bạn đang dùng từ `v10.6+`).
 3. Kiểm tra toàn vẹn SHA-256 (tùy chọn):
    ```bash
-   sha256sum -c SentinelDroid-v12.0.apk.sha256
+   sha256sum -c SentinelDroid-v12.1.apk.sha256
    ```
 
 ## Quyền riêng tư & Tự build

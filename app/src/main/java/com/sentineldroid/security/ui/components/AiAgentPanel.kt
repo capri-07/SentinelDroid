@@ -1,8 +1,10 @@
 package com.sentineldroid.security.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -50,7 +54,6 @@ import com.sentineldroid.security.ui.theme.LiquidGlassChip
 import com.sentineldroid.security.ui.theme.LiquidGlassPill
 import com.sentineldroid.security.ui.theme.LiquidGlassTonalButton
 import com.sentineldroid.security.ui.theme.SentinelColors
-import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.ui.theme.glassShimmer
 import com.sentineldroid.security.ui.theme.glassTextFieldColors
 import com.sentineldroid.security.ui.theme.liquidGlassSurface
@@ -71,22 +74,24 @@ fun AiAgentPanel(
     onAction: (AgentAction) -> Unit
 ) {
     var questionText by rememberSaveable { mutableStateOf("") }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(22.dp),
                 accentTint = SentinelColors.SignalViolet,
-                topAlpha = 0.20f,
-                bottomAlpha = 0.07f,
+                topAlpha = 0.18f,
+                bottomAlpha = 0.06f,
                 strongRim = true
             )
-            .glassShimmer(active = isRunning || isAskingAi, durationMs = 2000, intensity = 0.14f)
-            .animateContentSize(animationSpec = tween(durationMillis = 260))
-            .padding(SentinelSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            .glassShimmer(active = isRunning || isAskingAi, durationMs = 2000, intensity = 0.12f)
+            .animateContentSize(animationSpec = tween(durationMillis = 240))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Header + Compact Trigger
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -94,7 +99,8 @@ fun AiAgentPanel(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
@@ -103,15 +109,15 @@ fun AiAgentPanel(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "AI SECURITY AGENT 3.0",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = SentinelColors.SignalViolet,
-                    fontFamily = FontFamily.Monospace
+                    text = "AI Security Agent",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SentinelColors.TextPrimary
                 )
             }
             if (report != null) {
                 LiquidGlassPill(text = report.engineMode, color = SentinelColors.SignalCyan)
+            } else {
+                LiquidGlassPill(text = "ONLINE/OFFLINE", color = SentinelColors.SignalViolet)
             }
         }
 
@@ -123,7 +129,7 @@ fun AiAgentPanel(
         ) {
             if (isRunning) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                     strokeWidth = 2.dp,
                     color = SentinelColors.SignalViolet
                 )
@@ -132,19 +138,22 @@ fun AiAgentPanel(
                     Icons.Rounded.AutoAwesome,
                     contentDescription = null,
                     tint = SentinelColors.SignalViolet,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
-                text = if (isRunning) "Agent đang đối chiếu 14 lớp & MITRE v15..." else buttonLabel,
+                text = if (isRunning) "Đang phân tích bảo mật đa tầng..." else buttonLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = SentinelColors.TextPrimary
+                color = SentinelColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        if (steps.isNotEmpty() && (isRunning || report != null)) {
+        // Show live steps only while running
+        if (isRunning && steps.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 steps.forEach { step ->
                     val dotColor = when (step.state) {
@@ -158,12 +167,7 @@ fun AiAgentPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(dotColor)
-                        )
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
                         Text(
                             text = "${step.title}: ${step.detail}",
                             style = MaterialTheme.typography.labelMedium,
@@ -176,7 +180,8 @@ fun AiAgentPanel(
             }
         }
 
-        if (report != null) {
+        // Concise Verdict + Collapsible Playbook / MITRE / Correlations
+        if (report != null && !isRunning) {
             val verdictColor = riskColor(report.threatLevel)
             HorizontalDivider(color = SentinelColors.GlassRimSoft)
             Row(
@@ -191,7 +196,7 @@ fun AiAgentPanel(
                     color = verdictColor,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = report.timestamp,
                     style = MaterialTheme.typography.labelMedium,
@@ -199,93 +204,19 @@ fun AiAgentPanel(
                     color = SentinelColors.TextSecondary
                 )
             }
-
-            if (report.mitreTechniques.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    report.mitreTechniques.forEach { tag ->
-                        LiquidGlassPill(text = tag, color = SentinelColors.SignalAmber)
-                    }
-                }
-            }
-
             Text(
                 text = report.summary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = SentinelColors.TextPrimary
             )
 
-            // Prioritized Security Playbook (P0 / P1 / P2)
-            if (report.playbook.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .liquidGlassSurface(
-                            shape = RoundedCornerShape(16.dp),
-                            accentTint = SentinelColors.SignalCyan,
-                            topAlpha = 0.11f,
-                            bottomAlpha = 0.04f,
-                            strongRim = false
-                        )
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "KẾ HOẠCH KHẮC PHỤC (PLAYBOOK)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.SignalCyan
-                    )
-                    report.playbook.forEach { item ->
-                        val pColor = when (item.priority) {
-                            "P0" -> SentinelColors.SignalRed
-                            "P1" -> SentinelColors.SignalAmber
-                            else -> SentinelColors.SignalEmerald
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            LiquidGlassPill(text = item.priority, color = pColor)
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SentinelColors.TextPrimary
-                                )
-                                Text(
-                                    text = item.detail,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SentinelColors.TextSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (report.correlations.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    report.correlations.forEach { line ->
-                        Text(
-                            text = "• $line",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SentinelColors.TextSecondary
-                        )
-                    }
-                }
-            }
-
+            // Primary 1-tap actions
             if (report.actions.isNotEmpty()) {
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    report.actions.forEach { action ->
+                    report.actions.take(4).forEach { action ->
                         val isHarden = action.type == AgentActionType.AUTO_HARDEN_ALL
                         LiquidGlassChip(
                             label = action.label,
@@ -297,60 +228,83 @@ fun AiAgentPanel(
                     }
                 }
             }
-        }
 
-        // Interactive Multi-Turn AI Security Q&A Bar
-        HorizontalDivider(color = SentinelColors.GlassRimSoft)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Hỏi đáp AI Chuyên gia (Online Gemini / Offline 3.0)",
-                style = MaterialTheme.typography.labelMedium,
-                color = SentinelColors.TextSecondary,
-                modifier = Modifier.weight(1f)
-            )
-            if (chatHistory.isNotEmpty()) {
-                IconButton(onClick = onClearChat, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Xóa lịch sử hỏi đáp",
-                        tint = SentinelColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
+            // Expandable technical details (Playbook + MITRE + Correlations)
+            if (report.playbook.isNotEmpty() || report.mitreTechniques.isNotEmpty() || report.correlations.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDetails = !showDetails }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showDetails) "Thu gọn phân tích kỹ thuật" else "Xem Playbook (${report.playbook.size}) & MITRE (${report.mitreTechniques.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SentinelColors.SignalCyan
                     )
+                    Icon(
+                        imageVector = if (showDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = SentinelColors.SignalCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                AnimatedVisibility(visible = showDetails) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (report.mitreTechniques.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                report.mitreTechniques.forEach { tag ->
+                                    LiquidGlassPill(text = tag, color = SentinelColors.SignalAmber)
+                                }
+                            }
+                        }
+                        if (report.playbook.isNotEmpty()) {
+                            report.playbook.forEach { item ->
+                                val pColor = when (item.priority) {
+                                    "P0" -> SentinelColors.SignalRed
+                                    "P1" -> SentinelColors.SignalAmber
+                                    else -> SentinelColors.SignalEmerald
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    LiquidGlassPill(text = item.priority, color = pColor)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = SentinelColors.TextPrimary)
+                                        Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                                    }
+                                }
+                            }
+                        }
+                        if (report.correlations.isNotEmpty()) {
+                            report.correlations.forEach { line ->
+                                Text("• $line", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                            }
+                        }
+                    }
                 }
             }
         }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                "Kiểm tra nguy cơ lộ OTP ngân hàng?",
-                "Tối ưu DoH & chặn quảng cáo?",
-                "Rủi ro cao nhất trên máy?"
-            ).forEach { quickPrompt ->
-                LiquidGlassChip(
-                    label = quickPrompt,
-                    selected = false,
-                    onClick = {
-                        questionText = ""
-                        onAskAiQuestion(quickPrompt)
-                    },
-                    accent = SentinelColors.SignalViolet
-                )
-            }
-        }
+
+        // Clean single-row AI Q&A bar
+        HorizontalDivider(color = SentinelColors.GlassRimSoft)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedTextField(
                 value = questionText,
                 onValueChange = { questionText = it },
-                placeholder = { Text("Hỏi tên app, tên miền DNS, file APK, pin...", style = MaterialTheme.typography.bodyMedium) },
+                placeholder = { Text("Hỏi nhanh AI về OTP, app, DNS, APK...", style = MaterialTheme.typography.bodyMedium) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = glassTextFieldColors(SentinelColors.SignalViolet),
@@ -366,66 +320,77 @@ fun AiAgentPanel(
                 },
                 enabled = !isAskingAi && questionText.isNotBlank(),
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .liquidGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(15.dp),
                         accentTint = SentinelColors.SignalViolet,
                         strongRim = true
                     )
             ) {
                 if (isAskingAi) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = SentinelColors.SignalViolet)
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = SentinelColors.SignalViolet)
                 } else {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Gửi câu hỏi cho AI", tint = SentinelColors.SignalViolet, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Gửi câu hỏi", tint = SentinelColors.SignalViolet, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
-        if (chatHistory.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                chatHistory.takeLast(4).forEach { turn ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .liquidGlassSurface(
-                                shape = RoundedCornerShape(18.dp),
-                                accentTint = SentinelColors.SignalEmerald,
-                                topAlpha = 0.14f,
-                                bottomAlpha = 0.05f,
-                                strongRim = false
-                            )
-                            .padding(SentinelSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "Bạn: ${turn.question}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SentinelColors.SignalViolet
+        if (chatHistory.isEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("Kiểm tra nguy cơ lộ OTP?", "Rủi ro cao nhất trên máy?").forEach { quick ->
+                    LiquidGlassChip(
+                        label = quick,
+                        selected = false,
+                        onClick = { onAskAiQuestion(quick) },
+                        accent = SentinelColors.SignalViolet
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Trả lời gần nhất (${chatHistory.size})", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                IconButton(onClick = onClearChat, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa hội thoại", tint = SentinelColors.TextSecondary, modifier = Modifier.size(15.dp))
+                }
+            }
+            chatHistory.takeLast(3).forEach { turn ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassSurface(
+                            shape = RoundedCornerShape(15.dp),
+                            accentTint = SentinelColors.SignalEmerald,
+                            topAlpha = 0.13f,
+                            bottomAlpha = 0.04f,
+                            strongRim = false
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = turn.engine,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = SentinelColors.SignalEmerald
-                            )
-                            Text(
-                                text = turn.timestamp,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = SentinelColors.TextSecondary
-                            )
-                        }
-                        Text(
-                            text = turn.answer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SentinelColors.TextPrimary
-                        )
-                    }
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = turn.question,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SentinelColors.SignalViolet
+                    )
+                    Text(
+                        text = turn.answer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SentinelColors.TextPrimary
+                    )
+                    Text(
+                        text = "${turn.engine} • ${turn.timestamp}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.TextSecondary
+                    )
                 }
             }
         }

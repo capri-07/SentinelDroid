@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Policy
@@ -55,13 +57,12 @@ import com.sentineldroid.security.ui.components.AiAgentPanel
 import com.sentineldroid.security.ui.theme.GlassMetricTile
 import com.sentineldroid.security.ui.theme.LiquidGlassButton
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
+import com.sentineldroid.security.ui.theme.LiquidGlassChip
 import com.sentineldroid.security.ui.theme.LiquidGlassPill
-import com.sentineldroid.security.ui.theme.LiquidGlassTonalButton
 import com.sentineldroid.security.ui.theme.LiveTrafficVisualizer
 import com.sentineldroid.security.ui.theme.PulseStatusDot
 import com.sentineldroid.security.ui.theme.SecurityRingGauge
 import com.sentineldroid.security.ui.theme.SentinelColors
-import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.ui.theme.glassShimmer
 import com.sentineldroid.security.ui.theme.liquidGlassSurface
 import com.sentineldroid.security.vpn.FirewallUiState
@@ -88,6 +89,8 @@ fun OverviewScreen(
     onRunAiAgent: () -> Unit,
     onExecuteAgentAction: (AgentAction) -> Unit,
     onToggleVpn: () -> Unit,
+    onToggleDoh: (Boolean) -> Unit,
+    onToggleAdBlock: (Boolean) -> Unit,
     onPauseResumeAds: () -> Unit,
     onAutoHardenAll: () -> Unit,
     onRefreshAll: () -> Unit,
@@ -95,7 +98,6 @@ fun OverviewScreen(
     onExportReport: () -> Unit
 ) {
     val highRiskCount = auditedApps.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
-    val sideloadCount = auditedApps.count { it.isSideloaded }
     val failedChecks = postureReport.checks.filter { !it.passed }
     val overallScore = ((postureReport.score * 0.52) +
         (if (firewallState.isRunning) 24 else 4) +
@@ -105,7 +107,7 @@ fun OverviewScreen(
 
     val animatedScore by animateIntAsState(
         targetValue = overallScore,
-        animationSpec = tween(durationMillis = 560),
+        animationSpec = tween(durationMillis = 520),
         label = "score_counter"
     )
     val signalColor = when {
@@ -115,112 +117,95 @@ fun OverviewScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Frosted Liquid Glass Top Telemetry Capsule
-        item(key = "top_capsule") {
+        // Minimal single-line top bar
+        item(key = "top_bar") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlassSurface(
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(22.dp),
                         accentTint = signalColor,
-                        topAlpha = 0.19f,
+                        topAlpha = 0.17f,
                         strongRim = false
                     )
-                    .padding(horizontal = SentinelSpacing.md, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     PulseStatusDot(
                         active = firewallState.isRunning,
                         color = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
-                    Column {
-                        Text(
-                            text = "SENTINELDROID",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = SentinelColors.TextPrimary
-                        )
-                        val modeStr = buildString {
-                            append("v${BuildConfig.VERSION_NAME}")
-                            append(
-                                when {
-                                    dohEnabled && dohStrictMode -> " • DoH Strict"
-                                    dohEnabled -> " • DoH"
-                                    else -> " • UDP"
-                                }
-                            )
-                            if (adBlockEnabled) append(" • AdBlock")
-                            if (ipv6VpnEnabled) append(" • v6")
-                            if (firewallState.activeNetworkLabel.isNotBlank()) {
-                                append(" • ${firewallState.activeNetworkLabel}")
-                            }
-                        }
-                        Text(
-                            text = modeStr,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = FontFamily.Monospace,
-                            color = SentinelColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = "SentinelDroid",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SentinelColors.TextPrimary
+                    )
+                    val netSuffix = if (firewallState.activeNetworkLabel.isNotBlank()) " • ${firewallState.activeNetworkLabel}" else ""
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}$netSuffix",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = SentinelColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Row {
-                    IconButton(onClick = onExportReport, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Xuất báo cáo JSON", tint = SentinelColors.TextSecondary)
+                    IconButton(onClick = onExportReport, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Xuất JSON", tint = SentinelColors.TextSecondary, modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = onRefreshAll, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại toàn hệ thống", tint = SentinelColors.SignalEmerald)
+                    IconButton(onClick = onRefreshAll, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Quét lại", tint = SentinelColors.SignalEmerald, modifier = Modifier.size(20.dp))
                     }
                 }
             }
         }
 
-        // Liquid Glass 3.0 Hero Instrument Card
+        // Clean Hero Card: Ring + Status + 3 Clear KPIs + Main Shield Switch
         item(key = "hero_card") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlassSurface(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(24.dp),
                         accentTint = signalColor,
-                        topAlpha = 0.22f,
-                        bottomAlpha = 0.08f,
+                        topAlpha = 0.21f,
+                        bottomAlpha = 0.07f,
                         strongRim = true
                     )
-                    .glassShimmer(active = firewallState.isRunning, durationMs = 5200, intensity = 0.09f)
-                    .padding(SentinelSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
+                    .glassShimmer(active = firewallState.isRunning, durationMs = 5400, intensity = 0.08f)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.lg)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SecurityRingGauge(
                         score = animatedScore,
                         color = signalColor,
-                        modifier = Modifier.size(128.dp)
+                        modifier = Modifier.size(112.dp)
                     )
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         val badgeLabel = when {
-                            firewallState.isRunning && firewallState.isFilteringPaused -> "TẠM NGHỈ LỌC QC"
-                            firewallState.isRunning -> "LIQUID SHIELD BẬT"
-                            else -> "LÁ CHẮN ĐANG TẮT"
+                            firewallState.isRunning && firewallState.isFilteringPaused -> "TẠM NGHỈ QC"
+                            firewallState.isRunning -> "ĐANG BẢO VỆ"
+                            else -> "ĐANG TẮT"
                         }
                         val badgeColor = when {
                             firewallState.isRunning && firewallState.isFilteringPaused -> SentinelColors.SignalAmber
@@ -230,109 +215,99 @@ fun OverviewScreen(
                         LiquidGlassPill(text = badgeLabel, color = badgeColor)
                         Crossfade(
                             targetState = firewallState.isRunning,
-                            animationSpec = tween(durationMillis = 260),
-                            label = "vpn_status_crossfade"
+                            animationSpec = tween(220),
+                            label = "hero_status"
                         ) { running ->
                             Text(
-                                text = if (running) "Đang lọc DoH, CNAME & DNSSEC" else "Chưa bật tường lửa DNS",
+                                text = if (running) "Lá chắn DNS đang hoạt động" else "Bật để chặn mã độc & QC",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = SentinelColors.TextPrimary
                             )
                         }
+                        val modeLine = buildString {
+                            append(if (dohEnabled) (if (dohStrictMode) "DoH Strict" else "DoH") else "UDP")
+                            if (adBlockEnabled) append(" • AdBlock")
+                            if (ipv6VpnEnabled) append(" • IPv6")
+                        }
                         Text(
-                            text = "Tư thế 14 lớp: ${postureReport.score}/100 • ${auditedApps.size} app",
+                            text = modeLine,
                             style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
                             color = SentinelColors.TextSecondary
                         )
-                        if (lifetimeBlockedTotal > 0L) {
-                            Text(
-                                text = "Tích lũy đã chặn: $lifetimeBlockedTotal truy vấn",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = SentinelColors.SignalCyan
-                            )
-                        }
                     }
                 }
 
-                // 4 Optical Glass KPI Tiles
+                // 3 roomy, legible KPI tiles (never truncated on narrow screens)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassMetricTile("Truy vấn", "${firewallState.totalQueries}", SentinelColors.SignalCyan, Modifier.weight(1f))
+                    GlassMetricTile("Đã chặn", "${firewallState.blockedQueries}", SentinelColors.SignalAmber, Modifier.weight(1f))
+                    GlassMetricTile("Tư thế", "${postureReport.score}/100", signalColor, Modifier.weight(1f))
+                }
+
+                LiquidGlassButton(
+                    onClick = onToggleVpn,
+                    accent = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
+                    contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (firewallState.isRunning) "Tắt Liquid Shield" else "Bật Liquid Shield",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+
+                // One-tap Quick Toggles right on Home screen
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    GlassMetricTile("Đã lọc", "${firewallState.totalQueries}", SentinelColors.SignalCyan, Modifier.weight(1f))
-                    GlassMetricTile("Mã độc", "${firewallState.blockedThreats}", SentinelColors.SignalRed, Modifier.weight(1f))
-                    GlassMetricTile("QC/Trk", "${firewallState.blockedAds + firewallState.blockedTrackers}", SentinelColors.SignalAmber, Modifier.weight(1f))
-                    GlassMetricTile("DNSSEC", "${firewallState.dnssecVerified}", SentinelColors.SignalEmerald, Modifier.weight(1f))
-                }
-
-                // Primary Liquid Glass Power Action + Quick Pause/Harden
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
-                ) {
-                    LiquidGlassButton(
-                        onClick = onToggleVpn,
-                        accent = if (firewallState.isRunning) SentinelColors.SignalRed else SentinelColors.SignalEmerald,
-                        contentColor = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald,
+                    LiquidGlassChip(
+                        label = if (dohEnabled) "DoH: Bật" else "DoH: Tắt",
+                        selected = dohEnabled,
+                        onClick = { onToggleDoh(!dohEnabled) },
+                        accent = SentinelColors.SignalCyan,
+                        leadingIcon = Icons.Rounded.Lock,
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.Rounded.PowerSettingsNew,
-                            contentDescription = null,
-                            tint = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (firewallState.isRunning) "Tắt Liquid Shield" else "Kích hoạt Liquid Shield",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (firewallState.isRunning) SentinelColors.BgCanvas else SentinelColors.OnSignalEmerald
-                        )
-                    }
+                    )
+                    LiquidGlassChip(
+                        label = if (adBlockEnabled) "Chặn QC" else "QC: Tắt",
+                        selected = adBlockEnabled,
+                        onClick = { onToggleAdBlock(!adBlockEnabled) },
+                        accent = SentinelColors.SignalAmber,
+                        leadingIcon = Icons.Rounded.Block,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (firewallState.isRunning) {
-                        LiquidGlassTonalButton(
+                        LiquidGlassChip(
+                            label = if (firewallState.isFilteringPaused) "Lọc lại" else "Nghỉ 5p",
+                            selected = firewallState.isFilteringPaused,
                             onClick = onPauseResumeAds,
-                            accent = if (firewallState.isFilteringPaused) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-                        ) {
-                            Icon(
-                                imageVector = if (firewallState.isFilteringPaused) Icons.Rounded.PlayCircleOutline else Icons.Rounded.PauseCircleOutline,
-                                contentDescription = null,
-                                tint = if (firewallState.isFilteringPaused) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = if (firewallState.isFilteringPaused) "Lọc lại" else "Nghỉ 5p",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SentinelColors.TextPrimary
-                            )
-                        }
-                    } else if (!dohEnabled || !adBlockEnabled || feedDomainCount == 0) {
-                        LiquidGlassTonalButton(
+                            accent = SentinelColors.SignalEmerald,
+                            leadingIcon = if (firewallState.isFilteringPaused) Icons.Rounded.PlayCircleOutline else Icons.Rounded.PauseCircleOutline,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        LiquidGlassChip(
+                            label = "Gia cố",
+                            selected = false,
                             onClick = onAutoHardenAll,
-                            accent = SentinelColors.SignalCyan
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = SentinelColors.SignalCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "Gia cố",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SentinelColors.TextPrimary
-                            )
-                        }
+                            accent = SentinelColors.SignalEmerald,
+                            leadingIcon = Icons.Rounded.Shield,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
 
-        // Live 30-Bar Optical DNS Traffic Visualizer + Top Blocked Domains
-        item(key = "traffic_card") {
+        // Combined Compact Traffic + 3 Shortcut Rows Card
+        item(key = "summary_card") {
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 accentTint = SentinelColors.SignalCyan
@@ -342,110 +317,45 @@ fun OverviewScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "LƯU LƯỢNG DNS THỜI GIAN THỰC",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.SignalCyan
-                    )
-                    Text(
-                        text = "${feedDomainCount + adBlockDomainCount} luật",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.TextSecondary
-                    )
+                    Text("Lưu lượng DNS", style = MaterialTheme.typography.titleMedium, color = SentinelColors.TextPrimary)
+                    val totalSaved = if (lifetimeBlockedTotal > 0L) "Tổng chặn: $lifetimeBlockedTotal" else "${feedDomainCount + adBlockDomainCount} luật"
+                    Text(totalSaved, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalCyan)
                 }
                 LiveTrafficVisualizer(
                     logs = firewallState.logs,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(34.dp)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Xanh: Cho phép/DNSSEC", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
-                    Text("Vàng: QC/Trk", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalAmber)
-                    Text("Đỏ: Độc hại", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalRed)
-                }
+                HorizontalDivider(color = SentinelColors.GlassRimSoft)
 
-                if (firewallState.topBlockedDomains.isNotEmpty()) {
-                    HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                    Text(
-                        text = "TOP TÊN MIỀN BỊ CHẶN NHIỀU NHẤT",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = SentinelColors.SignalAmber
-                    )
-                    firewallState.topBlockedDomains.take(4).forEach { (dom, count) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = dom,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = SentinelColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            LiquidGlassPill(text = "${count}x", color = SentinelColors.SignalAmber)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Quick Module Telemetry Navigation Glass Card
-        item(key = "telemetry_nav") {
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                accentTint = SentinelColors.SignalEmerald
-            ) {
-                TelemetryNavRow(
+                QuickNavRow(
                     icon = Icons.Rounded.Dns,
-                    title = "Tường lửa DoH, VPN & AdBlock",
-                    subtitle = if (firewallState.isRunning) {
-                        "Đang chạy • ${firewallState.upstreamDns} • Chặn ${firewallState.blockedQueries} truy vấn"
-                    } else {
-                        "Chưa bật • Hỗ trợ DoH Strict, DNSSEC, Benchmark & Split-Tunnel"
-                    },
+                    title = "Tường lửa & Nhật ký",
+                    trailing = if (firewallState.isRunning) "${firewallState.upstreamDns} • ${firewallState.blockedQueries} chặn" else "Đang tắt",
                     accent = if (firewallState.isRunning) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
                     onClick = { onNavigateTab(1) }
                 )
                 HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                TelemetryNavRow(
+                QuickNavRow(
                     icon = Icons.Rounded.Apps,
-                    title = "Kiểm toán ứng dụng (${auditedApps.size})",
-                    subtitle = if (highRiskCount > 0) {
-                        "$highRiskCount rủi ro cao • $sideloadCount cài ngoài Play Store"
-                    } else {
-                        "Không thấy ứng dụng nguy hiểm • $sideloadCount sideload"
-                    },
+                    title = "Ứng dụng (${auditedApps.size})",
+                    trailing = if (highRiskCount > 0) "$highRiskCount rủi ro cao" else "An toàn",
                     accent = if (highRiskCount > 0) SentinelColors.SignalAmber else SentinelColors.SignalEmerald,
                     onClick = { onNavigateTab(2) }
                 )
                 HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                TelemetryNavRow(
+                QuickNavRow(
                     icon = Icons.Rounded.Policy,
-                    title = "Tư thế thiết bị 14 lớp (${postureReport.score}/100)",
-                    subtitle = if (failedChecks.isEmpty()) {
-                        "Toàn bộ 14 kiểm tra bảo mật đạt chuẩn"
-                    } else {
-                        "${failedChecks.size} mục cần xem: ${failedChecks.take(2).joinToString(", ") { it.title }}"
-                    },
+                    title = "Tư thế thiết bị",
+                    trailing = if (failedChecks.isEmpty()) "14/14 đạt" else "${failedChecks.size} cần xem",
                     accent = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
                     onClick = { onNavigateTab(4) }
                 )
             }
         }
 
-        // AI Security Agent 3.0 Panel
+        // Compact AI Security Agent Card
         item(key = "ai_agent") {
             AiAgentPanel(
                 report = agentReport,
@@ -455,7 +365,7 @@ fun OverviewScreen(
                 isAskingAi = isAskingAi,
                 onAskAiQuestion = onAskAiQuestion,
                 onClearChat = onClearChat,
-                buttonLabel = "Chạy AI Security Agent 3.0 (Đối chiếu toàn máy)",
+                buttonLabel = "Quét AI toàn máy",
                 onRun = onRunAiAgent,
                 onAction = onExecuteAgentAction
             )
@@ -464,48 +374,39 @@ fun OverviewScreen(
 }
 
 @Composable
-private fun TelemetryNavRow(
+private fun QuickNavRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    trailing: String,
     accent: Color,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .heightIn(min = 44.dp)
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(20.dp)
+        Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = SentinelColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = SentinelColors.TextPrimary
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = SentinelColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = SentinelColors.TextSecondary,
-            modifier = Modifier.size(20.dp)
+        Text(
+            text = trailing,
+            style = MaterialTheme.typography.labelMedium,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = SentinelColors.TextSecondary, modifier = Modifier.size(18.dp))
     }
 }

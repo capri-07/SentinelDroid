@@ -30,9 +30,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,14 +45,17 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sentineldroid.security.ai.SentinelAiAgent
 import com.sentineldroid.security.data.SentinelPrefs
+import com.sentineldroid.security.posture.PostureCheckItem
 import com.sentineldroid.security.posture.PostureReport
 import com.sentineldroid.security.ui.components.AppUpdateSection
+import com.sentineldroid.security.ui.theme.LiquidGlassAccordion
 import com.sentineldroid.security.ui.theme.LiquidGlassButton
 import com.sentineldroid.security.ui.theme.LiquidGlassCard
 import com.sentineldroid.security.ui.theme.LiquidGlassChip
+import com.sentineldroid.security.ui.theme.LiquidGlassPill
+import com.sentineldroid.security.ui.theme.LiquidGlassSegmentedBar
 import com.sentineldroid.security.ui.theme.LiquidGlassTonalButton
 import com.sentineldroid.security.ui.theme.SentinelColors
-import com.sentineldroid.security.ui.theme.SentinelSpacing
 import com.sentineldroid.security.ui.theme.glassTextFieldColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,16 +68,22 @@ fun SystemScreen(
     prefs: SentinelPrefs,
     onRefresh: () -> Unit
 ) {
-    var apiKey by remember { mutableStateOf(prefs.virusTotalApiKey) }
-    var showKey by remember { mutableStateOf(false) }
-    var savedMsg by remember { mutableStateOf(false) }
+    // 0 = Tư thế máy, 1 = Cài đặt & Cập nhật
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var showPassedChecks by rememberSaveable { mutableStateOf(false) }
+
+    var openGemini by rememberSaveable { mutableStateOf(true) }
+    var openVt by rememberSaveable { mutableStateOf(false) }
+    var openIoc by rememberSaveable { mutableStateOf(false) }
+
+    val failedChecks = remember(report) { report.checks.filter { !it.passed } }
+    val passedChecks = remember(report) { report.checks.filter { it.passed } }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = SentinelSpacing.lg, vertical = SentinelSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(SentinelSpacing.md)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 14-Layer Device Posture Checklist
-        item(key = "sys_posture") {
+        item(key = "sys_header") {
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 accentTint = if (report.score >= 80) SentinelColors.SignalEmerald else SentinelColors.SignalAmber,
@@ -83,124 +94,155 @@ fun SystemScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("Hệ thống & Tư thế bảo mật", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
+                    Column(Modifier.weight(1f)) {
+                        Text("Hệ thống", style = MaterialTheme.typography.titleLarge, color = SentinelColors.TextPrimary)
                         Text(
-                            text = "Điểm tư thế ${report.checks.size} lớp: ${report.score}/100",
+                            text = "Tư thế ${report.score}/100 • ${failedChecks.size} cảnh báo / ${report.checks.size} mục",
                             style = MaterialTheme.typography.labelMedium,
                             fontFamily = FontFamily.Monospace,
-                            color = SentinelColors.SignalEmerald
+                            color = if (failedChecks.isEmpty()) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
                         )
                     }
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Kiểm tra lại", tint = SentinelColors.SignalEmerald)
                     }
                 }
+            }
+        }
 
-                report.checks.forEachIndexed { idx, item ->
-                    if (idx > 0) {
-                        HorizontalDivider(color = SentinelColors.GlassRimSoft)
-                    }
-                    val color = if (item.passed) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.Top
+        item(key = "sys_segment") {
+            LiquidGlassSegmentedBar(
+                items = listOf("Tư thế máy (${report.score})", "Cài đặt & Cập nhật"),
+                selectedIndex = section,
+                onSelect = { section = it },
+                accent = if (section == 0) SentinelColors.SignalEmerald else SentinelColors.SignalViolet
+            )
+        }
+
+        if (section == 0) {
+            // Issues first so user sees actionable warnings immediately
+            if (failedChecks.isNotEmpty()) {
+                item(key = "sys_failed") {
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accentTint = SentinelColors.SignalAmber,
+                        strongRim = true
                     ) {
-                        Icon(
-                            imageVector = if (item.passed) Icons.Rounded.Check else Icons.Rounded.WarningAmber,
-                            contentDescription = if (item.passed) "Đạt" else "Cảnh báo",
-                            tint = color,
-                            modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Cần lưu ý", style = MaterialTheme.typography.titleMedium, color = SentinelColors.SignalAmber)
+                            LiquidGlassPill("${failedChecks.size} MỤC", SentinelColors.SignalAmber)
+                        }
+                        failedChecks.forEachIndexed { idx, item ->
+                            if (idx > 0) HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                            PostureRow(item = item)
+                        }
+                    }
+                }
+            } else {
+                item(key = "sys_all_good") {
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accentTint = SentinelColors.SignalEmerald
+                    ) {
+                        Text(
+                            text = "Tuyệt vời! Thiết bị đạt toàn bộ ${report.checks.size}/${report.checks.size} tiêu chuẩn bảo mật.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SentinelColors.SignalEmerald
                         )
-                        Spacer(Modifier.width(SentinelSpacing.sm))
-                        Column(Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = SentinelColors.TextPrimary, modifier = Modifier.weight(1f))
-                                Spacer(Modifier.width(6.dp))
-                                Text(item.status, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = FontFamily.Monospace)
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
+                    }
+                }
+            }
+
+            // Passed checks neatly tucked into an accordion
+            if (passedChecks.isNotEmpty()) {
+                item(key = "sys_passed") {
+                    LiquidGlassAccordion(
+                        title = "Các mục đã đạt chuẩn",
+                        subtitle = "${passedChecks.size}/${report.checks.size} lớp bảo vệ an toàn",
+                        expanded = showPassedChecks || failedChecks.isEmpty(),
+                        onToggle = { showPassedChecks = !showPassedChecks },
+                        accentTint = SentinelColors.SignalEmerald,
+                        badgeText = "${passedChecks.size}"
+                    ) {
+                        passedChecks.forEachIndexed { idx, item ->
+                            if (idx > 0) HorizontalDivider(color = SentinelColors.GlassRimSoft)
+                            PostureRow(item = item)
                         }
                     }
                 }
             }
-        }
-
-        // Gemini AI Security Agent 3.0 Configuration + Live Key Tester
-        item(key = "sys_gemini") {
-            GeminiConfigCard(prefs = prefs)
-        }
-
-        // VirusTotal Configuration
-        item(key = "sys_vt") {
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                accentTint = SentinelColors.SignalEmerald
-            ) {
-                Text("CẤU HÌNH VIRUSTOTAL API", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalEmerald)
-                Text(
-                    text = "Chỉ gửi chuỗi băm SHA-256 lên VirusTotal, không tải file APK gốc. Key chỉ lưu cục bộ trên thiết bị.",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SentinelColors.TextSecondary
+        } else {
+            // Settings & OTA Update Section (Clean accordions)
+            item(key = "sys_updater") {
+                AppUpdateSection()
+            }
+            item(key = "sys_gemini") {
+                GeminiConfigAccordion(
+                    prefs = prefs,
+                    expanded = openGemini,
+                    onToggle = { openGemini = !openGemini }
                 )
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = {
-                        apiKey = it
-                        savedMsg = false
-                    },
-                    label = { Text("VirusTotal API Key (tùy chọn)", style = MaterialTheme.typography.labelMedium) },
-                    singleLine = true,
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
-                            Icon(
-                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = if (showKey) "Ẩn API Key" else "Hiện API Key",
-                                tint = SentinelColors.TextSecondary
-                            )
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = glassTextFieldColors(SentinelColors.SignalEmerald),
-                    modifier = Modifier.fillMaxWidth()
+            }
+            item(key = "sys_vt") {
+                VirusTotalAccordion(
+                    prefs = prefs,
+                    expanded = openVt,
+                    onToggle = { openVt = !openVt }
                 )
-                LiquidGlassButton(
-                    onClick = {
-                        prefs.virusTotalApiKey = apiKey
-                        savedMsg = true
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Lưu VirusTotal Key", color = SentinelColors.OnSignalEmerald, fontWeight = FontWeight.SemiBold)
-                }
-                if (savedMsg) {
-                    Text("Đã lưu khóa VirusTotal cục bộ.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
-                }
+            }
+            item(key = "sys_ioc") {
+                RemoteIocAccordion(
+                    prefs = prefs,
+                    expanded = openIoc,
+                    onToggle = { openIoc = !openIoc }
+                )
             }
         }
+    }
+}
 
-        // Remote IOC JSON URL Configuration
-        item(key = "sys_ioc") {
-            RemoteIocConfigCard(prefs = prefs)
-        }
-
-        // GitHub Releases OTA Updater
-        item(key = "sys_updater") {
-            AppUpdateSection()
+@Composable
+private fun PostureRow(item: PostureCheckItem) {
+    val color = if (item.passed) SentinelColors.SignalEmerald else SentinelColors.SignalAmber
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            imageVector = if (item.passed) Icons.Rounded.Check else Icons.Rounded.WarningAmber,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(17.dp).padding(top = 2.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = SentinelColors.TextPrimary, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(6.dp))
+                Text(item.status, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(Modifier.height(1.dp))
+            Text(item.detail, style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GeminiConfigCard(prefs: SentinelPrefs) {
+private fun GeminiConfigAccordion(
+    prefs: SentinelPrefs,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     var geminiKey by remember { mutableStateOf(prefs.geminiApiKey) }
     var selectedModel by remember { mutableStateOf(prefs.geminiModel) }
@@ -210,17 +252,13 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
     var isTestingKey by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    LiquidGlassCard(
-        modifier = Modifier.fillMaxWidth(),
+    LiquidGlassAccordion(
+        title = "Gemini AI Agent 3.0",
+        subtitle = if (geminiKey.isBlank()) "Đang chạy Offline Expert 3.0 (không cần key)" else "Online • $selectedModel ($thinkingLevel)",
+        expanded = expanded,
+        onToggle = onToggle,
         accentTint = SentinelColors.SignalViolet
     ) {
-        Text("CẤU HÌNH GEMINI AI AGENT 3.0", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalViolet)
-        Text(
-            text = "Để trống vẫn chạy Offline Expert 3.0 + MITRE v15 cục bộ. Khi nhập key, tự động fallback 3 tầng model nếu bị giới hạn.",
-            style = MaterialTheme.typography.labelMedium,
-            color = SentinelColors.TextSecondary
-        )
-        Text("Mô hình AI:", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -237,12 +275,8 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
                 )
             }
         }
-        Text("Mức độ suy luận (Thinking Budget):", style = MaterialTheme.typography.labelMedium, color = SentinelColors.TextSecondary)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("low" to "Nhanh (low)", "medium" to "Cân bằng (medium)", "high" to "Chuyên sâu (high)").forEach { (level, label) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("low" to "Nhanh", "medium" to "Cân bằng", "high" to "Sâu").forEach { (level, label) ->
                 LiquidGlassChip(
                     label = label,
                     selected = thinkingLevel == level,
@@ -250,7 +284,8 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
                         thinkingLevel = level
                         prefs.geminiThinkingLevel = level
                     },
-                    accent = SentinelColors.SignalCyan
+                    accent = SentinelColors.SignalCyan,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -268,18 +303,18 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
                 IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
                     Icon(
                         imageVector = if (showGeminiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (showGeminiKey) "Ẩn Gemini API Key" else "Hiện Gemini API Key",
+                        contentDescription = null,
                         tint = SentinelColors.TextSecondary
                     )
                 }
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = glassTextFieldColors(SentinelColors.SignalViolet),
             modifier = Modifier.fillMaxWidth()
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LiquidGlassButton(
                 onClick = {
@@ -292,7 +327,7 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
                 contentColor = SentinelColors.BgCanvas,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Lưu cấu hình AI", color = SentinelColors.BgCanvas, fontWeight = FontWeight.SemiBold)
+                Text("Lưu cấu hình", fontWeight = FontWeight.SemiBold)
             }
             LiquidGlassTonalButton(
                 onClick = {
@@ -312,7 +347,7 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
                 accent = SentinelColors.SignalCyan
             ) {
                 if (isTestingKey) {
-                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = SentinelColors.SignalCyan)
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = SentinelColors.SignalCyan)
                 } else {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = SentinelColors.SignalCyan, modifier = Modifier.size(15.dp))
                 }
@@ -321,29 +356,84 @@ private fun GeminiConfigCard(prefs: SentinelPrefs) {
             }
         }
         if (savedGemini) {
-            Text("Đã lưu cấu hình Gemini AI ($selectedModel).", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+            Text("Đã lưu cấu hình AI.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
         testResult?.let { (ok, msg) ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace,
-                color = if (ok) SentinelColors.SignalEmerald else SentinelColors.SignalRed
-            )
+            Text(msg, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = if (ok) SentinelColors.SignalEmerald else SentinelColors.SignalRed)
         }
     }
 }
 
 @Composable
-private fun RemoteIocConfigCard(prefs: SentinelPrefs) {
+private fun VirusTotalAccordion(
+    prefs: SentinelPrefs,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    var apiKey by remember { mutableStateOf(prefs.virusTotalApiKey) }
+    var showKey by remember { mutableStateOf(false) }
+    var savedMsg by remember { mutableStateOf(false) }
+
+    LiquidGlassAccordion(
+        title = "VirusTotal API",
+        subtitle = if (apiKey.isBlank()) "Chưa nhập key (chỉ gửi mã băm SHA-256)" else "Đã cấu hình key cục bộ",
+        expanded = expanded,
+        onToggle = onToggle,
+        accentTint = SentinelColors.SignalEmerald
+    ) {
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = {
+                apiKey = it
+                savedMsg = false
+            },
+            label = { Text("VirusTotal API Key", style = MaterialTheme.typography.labelMedium) },
+            singleLine = true,
+            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { showKey = !showKey }) {
+                    Icon(
+                        imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = null,
+                        tint = SentinelColors.TextSecondary
+                    )
+                }
+            },
+            shape = RoundedCornerShape(15.dp),
+            colors = glassTextFieldColors(SentinelColors.SignalEmerald),
+            modifier = Modifier.fillMaxWidth()
+        )
+        LiquidGlassButton(
+            onClick = {
+                prefs.virusTotalApiKey = apiKey
+                savedMsg = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Lưu VirusTotal Key", fontWeight = FontWeight.SemiBold)
+        }
+        if (savedMsg) {
+            Text("Đã lưu khóa VirusTotal.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+        }
+    }
+}
+
+@Composable
+private fun RemoteIocAccordion(
+    prefs: SentinelPrefs,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     var iocUrl by remember { mutableStateOf(prefs.iocRulesUrl) }
     var savedIoc by remember { mutableStateOf(false) }
 
-    LiquidGlassCard(
-        modifier = Modifier.fillMaxWidth(),
+    LiquidGlassAccordion(
+        title = "Nguồn luật Remote IOC",
+        subtitle = "Đồng bộ file ioc_rules.json từ GitHub",
+        expanded = expanded,
+        onToggle = onToggle,
         accentTint = SentinelColors.SignalCyan
     ) {
-        Text("NGUỒN LUẬT REMOTE IOC JSON", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = SentinelColors.SignalCyan)
         OutlinedTextField(
             value = iocUrl,
             onValueChange = {
@@ -352,13 +442,13 @@ private fun RemoteIocConfigCard(prefs: SentinelPrefs) {
             },
             label = { Text("HTTPS URL file ioc_rules.json", style = MaterialTheme.typography.labelMedium) },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = glassTextFieldColors(SentinelColors.SignalCyan),
             modifier = Modifier.fillMaxWidth()
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(SentinelSpacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LiquidGlassButton(
                 onClick = {
@@ -369,7 +459,7 @@ private fun RemoteIocConfigCard(prefs: SentinelPrefs) {
                 contentColor = SentinelColors.BgCanvas,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Lưu nguồn IOC", color = SentinelColors.BgCanvas, fontWeight = FontWeight.SemiBold)
+                Text("Lưu URL", fontWeight = FontWeight.SemiBold)
             }
             LiquidGlassTonalButton(
                 onClick = {
@@ -382,7 +472,7 @@ private fun RemoteIocConfigCard(prefs: SentinelPrefs) {
             }
         }
         if (savedIoc) {
-            Text("Đã lưu URL nguồn IOC.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
+            Text("Đã lưu nguồn IOC.", style = MaterialTheme.typography.labelMedium, color = SentinelColors.SignalEmerald)
         }
     }
 }

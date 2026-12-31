@@ -240,6 +240,8 @@ fun MainScreen(
                                 onRunAiAgent = { onRunAiAgent(fileScanResult) },
                                 onExecuteAgentAction = handleAction,
                                 onToggleVpn = onToggleVpn,
+                                onToggleDoh = onToggleDoh,
+                                onToggleAdBlock = onToggleAdBlock,
                                 onPauseResumeAds = onPauseResumeAds,
                                 onAutoHardenAll = onAutoHardenAll,
                                 onRefreshAll = onRefreshAll,

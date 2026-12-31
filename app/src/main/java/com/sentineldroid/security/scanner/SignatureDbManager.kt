@@ -78,7 +78,7 @@ object SignatureDbManager {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", "SentinelDroid-Android/10.1")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/12.0")
                 if (!lastModifiedHeader.isNullOrBlank()) {
                     setRequestProperty("If-Modified-Since", lastModifiedHeader)
                 }
@@ -139,7 +139,7 @@ object SignatureDbManager {
                 instanceFollowRedirects = true
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "SentinelDroid-Android/10.1")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/12.0")
             }
             if (conn.responseCode !in 200..299) {
                 return false to "Chưa có bản DB trên Releases (HTTP ${conn.responseCode}). Chạy Action Update Threat DB trước."

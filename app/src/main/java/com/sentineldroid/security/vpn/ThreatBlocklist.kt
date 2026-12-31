@@ -6,7 +6,9 @@ enum class BlockCategory {
     NONE,
     CUSTOM,
     THREAT,
-    AD
+    AD,
+    TRACKER,
+    FAMILY
 }
 
 data class BlockMatch(
@@ -44,15 +46,21 @@ object ThreatBlocklist {
         "minero.cc",
         "2giga.link",
         "crypto-loot.com",
-        "miner.pr0gramm.com"
+        "miner.pr0gramm.com",
+        "browsermine.com",
+        "monerominer.rocks",
+        "ppoi.org"
     )
 
+    // Canary domains used by browsers/OS to silently bypass local VPN DNS filters
     private val browserDohCanaryDomains = setOf(
         "use-application-dns.net",
-        "_dns.resolver.arpa"
+        "_dns.resolver.arpa",
+        "mask.icloud.com",
+        "mask-h2.icloud.com"
     )
 
-    // Built-in global, mobile SDK, OEM (OPPO/ColorOS/Realme/Xiaomi) & VN web ad networks
+    // Built-in global, mobile SDK & VN web ad networks
     private val builtInAdDomains = setOf(
         "doubleclick.net",
         "googlesyndication.com",
@@ -60,15 +68,9 @@ object ThreatBlocklist {
         "adservice.google.com",
         "pagead2.googlesyndication.com",
         "tpc.googlesyndication.com",
-        "app-measurement.com",
-        "events.data.microsoft.com",
-        "telemetry.sdk.inmobi.com",
-        "inmobi.com",
         "ads.mopub.com",
-        "analytics.tiktok.com",
         "ads.tiktok.com",
         "ads-sg.tiktok.com",
-        "log-va.tiktokv.com",
         "pangle.io",
         "ads.facebook.com",
         "an.facebook.com",
@@ -94,7 +96,6 @@ object ThreatBlocklist {
         "mgid.com",
         "media.net",
         "smartadserver.com",
-        "quantserve.com",
         "admicro.vn",
         "vcmedia.vn",
         "adtima.vn",
@@ -111,18 +112,53 @@ object ThreatBlocklist {
         "data.ads.oppomobile.com",
         "bdapi-ads.realmemobile.com",
         "ad.xiaomi.com",
-        "sdkconfig.ad.xiaomi.com"
+        "sdkconfig.ad.xiaomi.com",
+        "ad.samsungadhub.com",
+        "smetrics.samsung.com"
     )
 
-    // Extra aggressive OEM telemetry, session replay & social ad trackers (active when strictAdBlock = true)
-    private val strictTrackerDomains = setOf(
+    // Granular OEM, mobile SDK & analytics telemetry domains
+    private val oemAndAppTrackerDomains = setOf(
+        "app-measurement.com",
+        "events.data.microsoft.com",
+        "telemetry.sdk.inmobi.com",
+        "inmobi.com",
+        "analytics.tiktok.com",
+        "log-va.tiktokv.com",
+        "mon-va.tiktokv.com",
+        "quantserve.com",
         "iot-logser.realme.com",
         "tracking.miui.com",
         "data.mistat.xiaomi.com",
+        "data.mistat.intl.xiaomi.com",
+        "metrics.data.hicloud.com",
+        "logservice.hicloud.com",
+        "log.tagtic.cn",
+        "open.oneplus.net",
+        "analytics.oneplus.cn",
+        "bdapi-in-ads.realmemobile.com",
+        "ad-sdk.oppomobile.com",
+        "t-ads.oppomobile.com",
+        "crashlyticsreports-pa.googleapis.com",
+        "firebaselogging-pa.googleapis.com",
+        "bugsnag.com",
+        "sentry.io",
+        "segment.io",
+        "segment.com",
+        "branch.io",
+        "adjust.com",
+        "appsflyer.com",
+        "appsflyersdk.com"
+    )
+
+    // Social pixels, session replay & deep behavioral fingerprinting trackers
+    private val socialAndReplayTrackerDomains = setOf(
         "tr.snapchat.com",
         "ads-api.twitter.com",
         "analytics.twitter.com",
         "ads.linkedin.com",
+        "px.ads.linkedin.com",
+        "pixel.facebook.com",
         "bat.bing.com",
         "clarity.ms",
         "hotjar.com",
@@ -133,7 +169,18 @@ object ThreatBlocklist {
         "amplitude.com",
         "clevertap-prod.com",
         "braze.com",
-        "onesignal.com"
+        "onesignal.com",
+        "heap.io",
+        "heapanalytics.com",
+        "logrocket.io",
+        "smartlook.com",
+        "crazyegg.com"
+    )
+
+    // Optional Family Safe & Anti-Gambling/Scam Shield
+    private val familySafePatterns = listOf(
+        Regex("(^|[.-])(bet88|kubet|fun88|w88|fb88|188bet|m88|789bet|jun88|new88|hi88|shbet|go88|sunwin|hitclub|rikvip|b52club|taixiu|xocdia|lode88)([.-]|$)"),
+        Regex("(^|[.-])(pornhub|xvideos|xnxx|xhamster|redtube|youporn|chaturbate|stripchat|onlyfans-leak)([.-]|$)")
     )
 
     private val adSuffixes = listOf(
@@ -148,16 +195,24 @@ object ThreatBlocklist {
         ".outbrain.com",
         ".scorecardresearch.com",
         ".moatads.com",
+        ".adsrvr.org",
+        ".openx.net",
+        ".casalemedia.com",
+        ".amazon-adsystem.com",
+        ".ads.oppomobile.com",
+        ".admicro.vn"
+    )
+
+    private val trackerSuffixes = listOf(
         ".appsflyer.com",
         ".appsflyersdk.com",
         ".adjust.com",
         ".branch.io",
         ".flurry.com",
-        ".adsrvr.org",
-        ".openx.net",
-        ".casalemedia.com",
-        ".amazon-adsystem.com",
-        ".ads.oppomobile.com"
+        ".hotjar.com",
+        ".clarity.ms",
+        ".mixpanel.com",
+        ".amplitude.com"
     )
 
     private val infraAllowSuffixes = listOf(
@@ -191,11 +246,16 @@ object ThreatBlocklist {
 
     private val heuristicPatterns = listOf(
         Regex("(^|[.-])(coinhive|cryptominer|xmrig|malware|phish|keylog|stealer|ransom)([.-]|$)"),
-        Regex("(^|[.-])(c2-server|botnet|trojan|spyware|drainer)([.-]|$)")
+        Regex("(^|[.-])(c2-server|botnet|trojan|spyware|drainer|infostealer)([.-]|$)")
     )
 
-    private val suspiciousTlds = setOf(".zip", ".mov", ".top", ".gq", ".tk", ".ml", ".cf", ".xyz", ".click", ".icu", ".buzz")
-    private val lureKeywords = listOf("login", "verify", "bank", "secure", "wallet", "update", "account", "otp", "paypal", "google", "vietcombank", "mbbank", "techcombank")
+    private val suspiciousTlds = setOf(
+        ".zip", ".mov", ".top", ".gq", ".tk", ".ml", ".cf", ".xyz", ".click", ".icu", ".buzz", ".quest", ".cfd"
+    )
+    private val lureKeywords = listOf(
+        "login", "verify", "bank", "secure", "wallet", "update", "account", "otp", "paypal",
+        "google", "vietcombank", "mbbank", "techcombank", "bidv", "agribank", "vneid", "dichvucong", "momo"
+    )
     private val vowels = setOf('a', 'e', 'i', 'o', 'u')
 
     fun isLocalLanDomain(domain: String): Boolean {
@@ -207,11 +267,34 @@ object ThreatBlocklist {
         if (customAllowed.isEmpty()) return null
         val d = domain.lowercase().trimEnd('.')
         for (allow in customAllowed) {
-            if (d == allow || d.endsWith(".$allow")) {
-                return allow
-            }
+            if (matchesCustomRule(d, allow)) return allow
         }
         return null
+    }
+
+    private fun matchesCustomRule(domain: String, rule: String): Boolean {
+        if (rule.startsWith("kw:")) {
+            val kw = rule.removePrefix("kw:")
+            return kw.length >= 3 && domain.contains(kw)
+        }
+        return domain == rule || domain.endsWith(".$rule")
+    }
+
+    /**
+     * Quick check used by ApkFileScanner to cross-check embedded domains inside an APK
+     * against live Threat/Ad/Tracker blocklists and heuristics.
+     */
+    fun checkDomainQuick(domain: String): BlockMatch {
+        return check(
+            domain = domain,
+            customBlocked = emptySet(),
+            customAllowed = emptySet(),
+            adBlockEnabled = true,
+            trackerBlockEnabled = true,
+            socialTrackerEnabled = true,
+            strictAdBlock = true,
+            familySafeEnabled = true
+        )
     }
 
     fun check(
@@ -219,7 +302,10 @@ object ThreatBlocklist {
         customBlocked: Set<String>,
         customAllowed: Set<String> = emptySet(),
         adBlockEnabled: Boolean = true,
-        strictAdBlock: Boolean = false
+        strictAdBlock: Boolean = false,
+        trackerBlockEnabled: Boolean = true,
+        socialTrackerEnabled: Boolean = false,
+        familySafeEnabled: Boolean = false
     ): BlockMatch {
         val d = domain.lowercase().trimEnd('.')
         if (d.isEmpty()) return BlockMatch(false, "OK", BlockCategory.NONE)
@@ -230,9 +316,9 @@ object ThreatBlocklist {
             return BlockMatch(false, "Whitelist ($allowRule)", BlockCategory.NONE)
         }
 
-        // 1. User custom blacklist rules
+        // 1. User custom blacklist rules (supports exact, subdomain, and kw:keyword)
         for (rule in customBlocked) {
-            if (d == rule || d.endsWith(".$rule")) {
+            if (matchesCustomRule(d, rule)) {
                 return BlockMatch(true, "Luật tự chặn ($rule)", BlockCategory.CUSTOM)
             }
         }
@@ -249,7 +335,7 @@ object ThreatBlocklist {
             return BlockMatch(true, "Blocklist mã độc ($exactHit)", BlockCategory.THREAT)
         }
 
-        // 4. Web AdBlock, OEM telemetry & tracker layer
+        // 4. Web & In-App AdBlock + Browser DoH Canary suppression
         if (adBlockEnabled) {
             if (d in browserDohCanaryDomains) {
                 return BlockMatch(true, "Chống browser né VPN (DoH canary)", BlockCategory.THREAT)
@@ -265,39 +351,62 @@ object ThreatBlocklist {
                 return BlockMatch(true, "Quảng cáo / OEM ($builtInAdHit)", BlockCategory.AD)
             }
 
-            if (strictAdBlock) {
-                val strictHit = matchDomainSet(d, strictTrackerDomains)
-                if (strictHit != null) {
-                    return BlockMatch(true, "Tracker chuyên sâu ($strictHit)", BlockCategory.AD)
-                }
-            }
-
             for (suffix in adSuffixes) {
                 if (d.endsWith(suffix)) {
-                    return BlockMatch(true, "Mạng quảng cáo / tracking", BlockCategory.AD)
+                    return BlockMatch(true, "Mạng quảng cáo", BlockCategory.AD)
                 }
             }
         }
 
-        // 5. Heuristic malware / phishing keywords
+        // 5. Granular OEM Telemetry & App Tracker Shield
+        if (trackerBlockEnabled || strictAdBlock) {
+            val trackerHit = matchDomainSet(d, oemAndAppTrackerDomains)
+            if (trackerHit != null) {
+                return BlockMatch(true, "Tracker / OEM Telemetry ($trackerHit)", BlockCategory.TRACKER)
+            }
+            for (suffix in trackerSuffixes) {
+                if (d.endsWith(suffix)) {
+                    return BlockMatch(true, "SDK theo dõi hành vi", BlockCategory.TRACKER)
+                }
+            }
+        }
+
+        // 6. Social Pixels & Session Replay Fingerprinting Shield
+        if (socialTrackerEnabled || strictAdBlock) {
+            val socialHit = matchDomainSet(d, socialAndReplayTrackerDomains)
+            if (socialHit != null) {
+                return BlockMatch(true, "Tracker mạng XH / Replay ($socialHit)", BlockCategory.TRACKER)
+            }
+        }
+
+        // 7. Optional Family Safe / Anti-Gambling Shield
+        if (familySafeEnabled) {
+            for (rx in familySafePatterns) {
+                if (rx.containsMatchIn(d)) {
+                    return BlockMatch(true, "Lá chắn Gia đình (Cờ bạc / 18+)", BlockCategory.FAMILY)
+                }
+            }
+        }
+
+        // 8. Heuristic malware / phishing keywords
         for (regex in heuristicPatterns) {
             if (regex.containsMatchIn(d)) {
                 return BlockMatch(true, "Mẫu tên miền khả nghi", BlockCategory.THREAT)
             }
         }
 
-        // 6. High-risk phishing TLDs combined with bank/login lures
+        // 9. High-risk phishing TLDs combined with bank/gov/login lures (incl. VNeID/VN banks)
         val hasRiskyTld = suspiciousTlds.any { d.endsWith(it) }
         if (hasRiskyTld && lureKeywords.any { d.contains(it) }) {
             return BlockMatch(true, "Nghi vấn phishing (TLD rủi ro)", BlockCategory.THREAT)
         }
 
-        // 7. Punycode / IDN homograph phishing combined with lure keywords
+        // 10. Punycode / IDN homograph phishing combined with lure keywords
         if (d.contains("xn--") && (hasRiskyTld || lureKeywords.any { d.contains(it) })) {
             return BlockMatch(true, "Nghi vấn giả mạo Punycode (IDN)", BlockCategory.THREAT)
         }
 
-        // 8. DNS tunneling & DGA
+        // 11. DNS tunneling & DGA detection
         val isKnownInfra = infraAllowSuffixes.any { d.endsWith(it) }
         if (!isKnownInfra) {
             val labels = d.split('.')
@@ -318,14 +427,17 @@ object ThreatBlocklist {
     }
 
     /**
-     * Checks unmasked CNAME targets in DNS answers against Threat & AdBlock lists.
+     * Checks unmasked CNAME targets in DNS answers against Threat, Ad & Tracker lists.
      */
     fun checkCnameChain(
         cnameTargets: List<String>,
         customBlocked: Set<String>,
         customAllowed: Set<String>,
         adBlockEnabled: Boolean,
-        strictAdBlock: Boolean
+        strictAdBlock: Boolean,
+        trackerBlockEnabled: Boolean = true,
+        socialTrackerEnabled: Boolean = false,
+        familySafeEnabled: Boolean = false
     ): BlockMatch? {
         for (target in cnameTargets) {
             val res = check(
@@ -333,7 +445,10 @@ object ThreatBlocklist {
                 customBlocked = customBlocked,
                 customAllowed = customAllowed,
                 adBlockEnabled = adBlockEnabled,
-                strictAdBlock = strictAdBlock
+                strictAdBlock = strictAdBlock,
+                trackerBlockEnabled = trackerBlockEnabled,
+                socialTrackerEnabled = socialTrackerEnabled,
+                familySafeEnabled = familySafeEnabled
             )
             if (res.blocked) {
                 return BlockMatch(

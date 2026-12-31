@@ -5,9 +5,12 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 
 enum class RiskLevel(val label: String) {
     LOW("An toàn"),
@@ -26,7 +29,12 @@ data class AuditedApp(
     val installer: String,
     val apkSha256: String,
     val certSha256: String,
+    val certSubject: String = "",
+    val isDebugCert: Boolean = false,
+    val isHiddenIcon: Boolean = false,
+    val usesCleartext: Boolean = false,
     val riskyPermissions: List<String>,
+    val grantedRiskyPermissions: List<String> = emptyList(),
     val reasons: List<String>,
     val riskScore: Int,
     val riskLevel: RiskLevel
@@ -49,6 +57,7 @@ object AppAuditor {
         "android.permission.ACCESS_BACKGROUND_LOCATION" to Pair(14, "Vị trí chạy nền"),
         "android.permission.RECORD_AUDIO" to Pair(12, "Ghi âm micro"),
         "android.permission.REQUEST_DELETE_PACKAGES" to Pair(10, "Yêu cầu gỡ app khác"),
+        "android.permission.USE_FULL_SCREEN_INTENT" to Pair(8, "Hiển thị toàn màn hình nền"),
         "android.permission.CAMERA" to Pair(8, "Truy cập camera"),
         "android.permission.READ_CONTACTS" to Pair(8, "Đọc danh bạ")
     )
@@ -81,18 +90,20 @@ object AppAuditor {
             val isSideloaded = !isSystem && installer != "Google Play"
 
             val requestedPerms = pkg.requestedPermissions?.toList() ?: emptyList()
+            val permFlags = pkg.requestedPermissionsFlags
             val riskyPerms = mutableListOf<String>()
+            val grantedRiskyPerms = mutableListOf<String>()
             val reasons = mutableListOf<String>()
             var score = 0
 
             if (isSideloaded) {
-                score += 22
+                score += 20
                 reasons.add("Cài từ nguồn ngoài Play Store ($installer)")
             }
 
             if (!isSystem && appInfo.targetSdkVersion in 1..27) {
                 score += 12
-                reasons.add("Target SDK cũ (API ${appInfo.targetSdkVersion}) dễ vượt quyền bảo mật mới")
+                reasons.add("Target SDK cũ (API ${appInfo.targetSdkVersion}) dễ vượt giới hạn quyền mới")
             }
 
             if (!isSystem && (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -100,10 +111,39 @@ object AppAuditor {
                 reasons.add("Bản build bật cờ debuggable=true")
             }
 
-            for (perm in requestedPerms) {
+            val usesCleartext = (appInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0
+            if (!isSystem && usesCleartext && isSideloaded) {
+                score += 6
+                reasons.add("Cho phép kết nối HTTP không mã hóa (cleartextTraffic)")
+            }
+
+            val hasLauncher = try {
+                pm.getLaunchIntentForPackage(pkg.packageName) != null
+            } catch (_: Exception) {
+                true
+            }
+            val isHiddenIcon = !isSystem && !hasLauncher
+            if (isHiddenIcon && (isSideloaded || requestedPerms.size >= 3)) {
+                score += 14
+                reasons.add("Ẩn biểu tượng khỏi màn hình chính (không có Launcher activity)")
+            }
+
+            for (i in requestedPerms.indices) {
+                val perm = requestedPerms[i]
                 val info = permissionWeights[perm] ?: continue
-                score += info.first
-                riskyPerms.add(info.second)
+                val isGranted = permFlags != null &&
+                    i < permFlags.size &&
+                    (permFlags[i] and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+
+                if (isGranted) {
+                    score += info.first
+                    grantedRiskyPerms.add(info.second)
+                    riskyPerms.add("${info.second} [ĐÃ CẤP]")
+                } else {
+                    // Declared but not currently granted: reduced weight lowers false positives
+                    score += (info.first * 0.55).toInt().coerceAtLeast(3)
+                    riskyPerms.add(info.second)
+                }
             }
 
             val hasSms = requestedPerms.any { it.contains("SMS") }
@@ -124,7 +164,11 @@ object AppAuditor {
             }
 
             val apkSha = computeFileSha256(appInfo.sourceDir)
-            val certSha = computeCertSha256(pkg)
+            val (certSha, certSubject, isDebugCert) = computeCertDetails(pkg)
+            if (!isSystem && isDebugCert) {
+                score += 16
+                reasons.add("Ký bằng khóa thử nghiệm Android Debug (app mod/không chính thức)")
+            }
 
             if (apkSha.length == 64) {
                 val sigHit = SignatureDbManager.lookup("", "", apkSha)
@@ -153,7 +197,12 @@ object AppAuditor {
                     installer = installer,
                     apkSha256 = apkSha,
                     certSha256 = certSha,
+                    certSubject = certSubject,
+                    isDebugCert = isDebugCert,
+                    isHiddenIcon = isHiddenIcon,
+                    usesCleartext = usesCleartext,
                     riskyPermissions = riskyPerms,
+                    grantedRiskyPermissions = grantedRiskyPerms,
                     reasons = reasons,
                     riskScore = clampedScore,
                     riskLevel = level
@@ -201,17 +250,27 @@ object AppAuditor {
     }
 
     @Suppress("DEPRECATION")
-    private fun computeCertSha256(pkg: PackageInfo): String {
+    private fun computeCertDetails(pkg: PackageInfo): Triple<String, String, Boolean> {
         return try {
             val sigBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 pkg.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
             } else {
                 pkg.signatures?.firstOrNull()?.toByteArray()
-            } ?: return "N/A"
+            } ?: return Triple("N/A", "", false)
             val md = MessageDigest.getInstance("SHA-256")
-            md.digest(sigBytes).joinToString("") { "%02x".format(it) }
+            val sha = md.digest(sigBytes).joinToString("") { "%02x".format(it) }
+            val cert = try {
+                CertificateFactory.getInstance("X.509")
+                    .generateCertificate(ByteArrayInputStream(sigBytes)) as? X509Certificate
+            } catch (_: Exception) {
+                null
+            }
+            val subject = cert?.subjectX500Principal?.name ?: ""
+            val isDebug = subject.contains("CN=Android Debug", ignoreCase = true) ||
+                (subject.contains("O=Android", ignoreCase = true) && subject.contains("OU=Android", ignoreCase = true))
+            Triple(sha, subject, isDebug)
         } catch (_: Exception) {
-            "N/A"
+            Triple("N/A", "", false)
         }
     }
 }

@@ -14,40 +14,49 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * SentinelDroid Design Tokens — Matte Carbon Slate + Liquid Glass (Android 10+)
- * WCAG AA >= 4.5:1 verified for all text/surface pairs.
+ * SentinelDroid Liquid Glass 3.0 Design Tokens (Android 10–14)
+ * Obsidian Deep Glass canvas + Optical Specular Refraction + WCAG AA >= 4.5:1 contrast.
  */
 object SentinelColors {
-    val BgCanvas = Color(0xFF070A0E)
-    val SurfaceBar = Color(0xFF13181F)
-    val SurfaceElevated = Color(0xFF1B222C)
-    val DividerHairline = Color(0xFF232C38)
+    val BgCanvas = Color(0xFF04070D)
+    val SurfaceBar = Color(0xFF0E1520)
+    val SurfaceElevated = Color(0xFF162030)
+    val DividerHairline = Color(0xFF202C3D)
 
-    val TextPrimary = Color(0xFFEAF0F6)
-    val TextSecondary = Color(0xFF93A1B3)
+    val TextPrimary = Color(0xFFF0F5FA)
+    val TextSecondary = Color(0xFF98A7BC)
 
-    val SignalEmerald = Color(0xFF22C58B)
-    val OnSignalEmerald = Color(0xFF041F15)
-    val SignalAmber = Color(0xFFE5A93B)
-    val SignalRed = Color(0xFFE05252)
-    val SignalBlue = Color(0xFF4DA6E8)
+    // Semantic precision signals
+    val SignalEmerald = Color(0xFF24D697)
+    val OnSignalEmerald = Color(0xFF031F15)
+    val SignalCyan = Color(0xFF38BDF8)
+    val SignalBlue = Color(0xFF54A8FF)
+    val SignalViolet = Color(0xFF9B87F5)
+    val SignalAmber = Color(0xFFF2B441)
+    val SignalRed = Color(0xFFF25C66)
 
-    // Liquid Glass tokens (specular rims + refractive fills + ambient refraction orbs)
+    // Optical Liquid Glass 3.0 material layers
     val GlassHighlight = Color(0xFFFFFFFF)
-    val GlassFillTop = Color(0x2EFFFFFF)
-    val GlassFillCore = Color(0xB80E151E)
-    val GlassFillDeep = Color(0xD60A1017)
-    val GlassNavFill = Color(0xFF101720)
-    val GlassInputFill = Color(0x8A0D141D)
-    val GlassRimBright = Color(0x78FFFFFF)
-    val GlassRimMid = Color(0x3DFFFFFF)
-    val GlassRimSoft = Color(0x16FFFFFF)
-    val GlassFresnel = Color(0x52FFFFFF)
-    val OrbEmerald = Color(0x4222C58B)
-    val OrbBlue = Color(0x3D4DA6E8)
-    val OrbCyan = Color(0x301CC8B4)
-    val OrbAmber = Color(0x33E5A93B)
-    val OrbIndigo = Color(0x266366F1)
+    val GlassPrismaticCyan = Color(0xFF9CE8FF)
+    val GlassFillTop = Color(0x36FFFFFF)
+    val GlassFillCore = Color(0xA60C1420)
+    val GlassFillDeep = Color(0xCC070D16)
+    val GlassDockCore = Color(0xC80B131F)
+    val GlassDockDeep = Color(0xE2070C15)
+    val GlassInputFill = Color(0x880B131E)
+    val GlassRimBright = Color(0x96FFFFFF)
+    val GlassRimPrismatic = Color(0x669CE8FF)
+    val GlassRimMid = Color(0x47FFFFFF)
+    val GlassRimSoft = Color(0x1CFFFFFF)
+    val GlassFresnel = Color(0x70FFFFFF)
+
+    // Refractive ambient aurora mesh orbs (visible through frosted panels)
+    val OrbEmerald = Color(0x5224D697)
+    val OrbCyan = Color(0x4438BDF8)
+    val OrbBlue = Color(0x4754A8FF)
+    val OrbViolet = Color(0x3D9B87F5)
+    val OrbAmber = Color(0x44F2B441)
+    val OrbIndigo = Color(0x346366F1)
 }
 
 object SentinelSpacing {
@@ -64,6 +73,8 @@ private val SentinelDarkColors = darkColorScheme(
     onPrimary = SentinelColors.OnSignalEmerald,
     secondary = SentinelColors.SignalBlue,
     onSecondary = SentinelColors.BgCanvas,
+    tertiary = SentinelColors.SignalViolet,
+    onTertiary = SentinelColors.BgCanvas,
     background = SentinelColors.BgCanvas,
     onBackground = SentinelColors.TextPrimary,
     surface = SentinelColors.SurfaceBar,
@@ -76,13 +87,12 @@ private val SentinelDarkColors = darkColorScheme(
     onError = SentinelColors.BgCanvas
 )
 
-// Strict 5-step type scale (+ tabular numerals for numeric readouts)
 private val SentinelTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 40.sp,
-        lineHeight = 44.sp,
+        fontSize = 38.sp,
+        lineHeight = 42.sp,
         letterSpacing = (-1.0).sp,
         fontFeatureSettings = "tnum"
     ),
@@ -91,13 +101,13 @@ private val SentinelTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp
+        letterSpacing = (-0.25).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
+        fontSize = 15.sp,
+        lineHeight = 21.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -115,10 +125,10 @@ private val SentinelTypography = Typography(
 )
 
 private val SentinelShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(22.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp)
 )
 
 @Composable

@@ -57,7 +57,7 @@ object RemoteIocUpdater {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", "SentinelDroid-Android/6.0")
+                setRequestProperty("User-Agent", "SentinelDroid-Android/12.0")
                 setRequestProperty("Accept", "application/json")
             }
 

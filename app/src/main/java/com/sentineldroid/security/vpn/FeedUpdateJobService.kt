@@ -45,7 +45,7 @@ class FeedUpdateJobService : JobService() {
                 val previousCount = prefs.feedDomainCount
                 val (blocklistPair, scannerPair) = coroutineScope {
                     val domainsJob = async { BlocklistUpdater.downloadAndInstall(applicationContext) }
-                    val adJob = async { BlocklistUpdater.downloadAndInstallAdBlock(applicationContext) }
+                    val adJob = async { BlocklistUpdater.downloadAndInstallAdBlock(applicationContext, strictMode = prefs.strictAdBlock) }
                     val iocJob = async { RemoteIocUpdater.downloadAndInstall(applicationContext, prefs.iocRulesUrl) }
                     val bloomJob = async { SignatureDbManager.downloadBloomDb(applicationContext) }
                     Pair(

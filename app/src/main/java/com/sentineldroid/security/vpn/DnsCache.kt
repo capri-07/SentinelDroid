@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.AtomicLong
 data class DnsCacheStats(
     val hits: Long = 0L,
     val misses: Long = 0L,
+    val negativeHits: Long = 0L,
+    val staleHits: Long = 0L,
     val entries: Int = 0
 ) {
     fun hitRatePercent(): Int {
@@ -18,21 +20,26 @@ data class DnsCacheStats(
 }
 
 /**
- * Thread-safe LRU, TTL-aware DNS wire-format response cache with stale-on-error resilience.
- * Namespaced by upstream server so switching DNS resolvers never serves cross-upstream entries.
+ * Thread-safe LRU, TTL-aware DNS wire-format response cache supporting:
+ * - Positive answer caching (30s..600s TTL clamp)
+ * - RFC 2308 Negative caching (NXDOMAIN / NODATA for 35s to cut AAAA/HTTPS chatter)
+ * - Serve-stale grace window (12 minutes) on transient mobile network handoffs
+ * - Strict upstream namespacing so switching DoH/DNS servers never leaks cross-upstream records
  */
 object DnsCache {
-    private const val MAX_ENTRIES = 1024
+    const val MAX_ENTRIES = 2048
     private const val MIN_TTL_SECONDS = 30L
     private const val MAX_TTL_SECONDS = 600L
     private const val DEFAULT_TTL_SECONDS = 60L
-    private const val STALE_GRACE_MS = 10L * 60L * 1000L
+    private const val NEGATIVE_TTL_SECONDS = 35L
+    private const val STALE_GRACE_MS = 12L * 60L * 1000L
     private const val MIN_DNS_HEADER_BYTES = 12
     private const val MAX_COMPRESSION_JUMPS = 32
 
     private data class CacheEntry(
         val responseBytes: ByteArray,
-        val expiresAtMs: Long
+        val expiresAtMs: Long,
+        val isNegative: Boolean
     )
 
     private val lock = Any()
@@ -44,6 +51,8 @@ object DnsCache {
 
     private val hitCount = AtomicLong(0L)
     private val missCount = AtomicLong(0L)
+    private val negHitCount = AtomicLong(0L)
+    private val staleHitCount = AtomicLong(0L)
     private val _stats = MutableStateFlow(DnsCacheStats())
     val stats: StateFlow<DnsCacheStats> = _stats.asStateFlow()
 
@@ -56,16 +65,18 @@ object DnsCache {
     fun get(key: String, queryPayload: ByteArray): ByteArray? {
         if (queryPayload.size < MIN_DNS_HEADER_BYTES) return null
         val now = System.currentTimeMillis()
+        var wasNegative = false
         val cachedBytes: ByteArray? = synchronized(lock) {
             val entry = map[key]
             if (entry == null) {
                 null
             } else if (now >= entry.expiresAtMs) {
-                if (now >= entry.expiresAtMs + STALE_GRACE_MS) {
+                if (entry.isNegative || now >= entry.expiresAtMs + STALE_GRACE_MS) {
                     map.remove(key)
                 }
                 null
             } else {
+                wasNegative = entry.isNegative
                 entry.responseBytes.copyOf()
             }
         }
@@ -73,24 +84,25 @@ object DnsCache {
             cachedBytes[0] = queryPayload[0]
             cachedBytes[1] = queryPayload[1]
             val h = hitCount.incrementAndGet()
-            publishStats(h, missCount.get())
+            val nh = if (wasNegative) negHitCount.incrementAndGet() else negHitCount.get()
+            publishStats(h, missCount.get(), nh, staleHitCount.get())
             cachedBytes
         } else {
             val m = missCount.incrementAndGet()
-            publishStats(hitCount.get(), m)
+            publishStats(hitCount.get(), m, negHitCount.get(), staleHitCount.get())
             null
         }
     }
 
     /**
-     * Serve-stale fallback used only when both DoH and UDP upstream fail during brief signal handoffs.
+     * Serve-stale fallback used only when upstreams fail during brief cellular/Wi-Fi handoffs.
      */
     fun getStale(key: String, queryPayload: ByteArray): ByteArray? {
         if (queryPayload.size < MIN_DNS_HEADER_BYTES) return null
         val now = System.currentTimeMillis()
         val staleBytes: ByteArray? = synchronized(lock) {
             val entry = map[key]
-            if (entry != null && now < entry.expiresAtMs + STALE_GRACE_MS) {
+            if (entry != null && !entry.isNegative && now < entry.expiresAtMs + STALE_GRACE_MS) {
                 entry.responseBytes.copyOf()
             } else {
                 if (entry != null) map.remove(key)
@@ -100,6 +112,8 @@ object DnsCache {
         if (staleBytes != null) {
             staleBytes[0] = queryPayload[0]
             staleBytes[1] = queryPayload[1]
+            val sh = staleHitCount.incrementAndGet()
+            publishStats(hitCount.get(), missCount.get(), negHitCount.get(), sh)
         }
         return staleBytes
     }
@@ -108,18 +122,25 @@ object DnsCache {
         if (responseBytes.size < MIN_DNS_HEADER_BYTES) return
         val rcode = responseBytes[3].toInt() and 0x0F
         val anCount = readU16(responseBytes, 6)
-        if (rcode != 0 || anCount <= 0) return
 
-        val ttlSeconds = parseMinAnswerTtl(responseBytes).coerceIn(MIN_TTL_SECONDS, MAX_TTL_SECONDS)
+        val isPositive = rcode == 0 && anCount > 0
+        val isNegative = (rcode == 3) || (rcode == 0 && anCount == 0)
+        if (!isPositive && !isNegative) return
+
+        val ttlSeconds = if (isPositive) {
+            parseMinAnswerTtl(responseBytes).coerceIn(MIN_TTL_SECONDS, MAX_TTL_SECONDS)
+        } else {
+            NEGATIVE_TTL_SECONDS
+        }
         val expiresAt = System.currentTimeMillis() + (ttlSeconds * 1000L)
         val snapshot = responseBytes.copyOf()
         snapshot[0] = 0
         snapshot[1] = 0
 
         synchronized(lock) {
-            map[key] = CacheEntry(snapshot, expiresAt)
+            map[key] = CacheEntry(snapshot, expiresAt, isNegative = isNegative)
         }
-        publishStats(hitCount.get(), missCount.get())
+        publishStats(hitCount.get(), missCount.get(), negHitCount.get(), staleHitCount.get())
     }
 
     fun clear() {
@@ -128,12 +149,20 @@ object DnsCache {
         }
         hitCount.set(0L)
         missCount.set(0L)
+        negHitCount.set(0L)
+        staleHitCount.set(0L)
         _stats.value = DnsCacheStats()
     }
 
-    private fun publishStats(hits: Long, misses: Long) {
+    private fun publishStats(hits: Long, misses: Long, negHits: Long, staleHits: Long) {
         val count = synchronized(lock) { map.size }
-        _stats.value = DnsCacheStats(hits = hits, misses = misses, entries = count)
+        _stats.value = DnsCacheStats(
+            hits = hits,
+            misses = misses,
+            negativeHits = negHits,
+            staleHits = staleHits,
+            entries = count
+        )
     }
 
     internal fun extractQType(packet: ByteArray): Int {

@@ -6,6 +6,9 @@ import java.io.File
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
 
 data class ThreatFeed(
     val id: String,
@@ -23,8 +26,8 @@ data class FeedUpdateResult(
 object BlocklistUpdater {
     private const val FILE_NAME = "threat_domains.txt"
     private const val AD_FILE_NAME = "adblock_domains.txt"
-    private const val MAX_DOMAINS = 250_000
-    private const val MAX_AD_DOMAINS = 250_000
+    private const val MAX_DOMAINS = 260_000
+    private const val MAX_AD_DOMAINS = 280_000
 
     val AVAILABLE_FEEDS = listOf(
         ThreatFeed(
@@ -47,7 +50,7 @@ object BlocklistUpdater {
         )
     )
 
-    val ADBLOCK_FEEDS = listOf(
+    val BASE_ADBLOCK_FEEDS = listOf(
         ThreatFeed(
             id = "oisd_small",
             name = "OISD Small (AdBlock)",
@@ -59,7 +62,10 @@ object BlocklistUpdater {
             name = "AdGuard DNS Filter",
             url = "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
             description = "Chặn quảng cáo web di động & in-app chuyên sâu"
-        ),
+        )
+    )
+
+    val STRICT_ADBLOCK_EXTRA_FEEDS = listOf(
         ThreatFeed(
             id = "hagezi_light",
             name = "HaGeZi Multi Light",
@@ -67,6 +73,8 @@ object BlocklistUpdater {
             description = "Chặn quảng cáo, OEM telemetry & scam di động"
         )
     )
+
+    val ADBLOCK_FEEDS = BASE_ADBLOCK_FEEDS + STRICT_ADBLOCK_EXTRA_FEEDS
 
     private val domainRegex = Regex("^[a-z0-9.-]+\\.[a-z]{2,}$")
 
@@ -104,10 +112,15 @@ object BlocklistUpdater {
         )
     }
 
-    fun downloadAndInstallAdBlock(context: Context, feeds: List<ThreatFeed> = ADBLOCK_FEEDS): FeedUpdateResult {
+    fun downloadAndInstallAdBlock(
+        context: Context,
+        strictMode: Boolean = true,
+        feeds: List<ThreatFeed>? = null
+    ): FeedUpdateResult {
+        val targetFeeds = feeds ?: if (strictMode) ADBLOCK_FEEDS else BASE_ADBLOCK_FEEDS
         return downloadFeedsToFile(
             context = context,
-            feeds = feeds,
+            feeds = targetFeeds,
             fileName = AD_FILE_NAME,
             maxEntries = MAX_AD_DOMAINS,
             currentCount = { ThreatBlocklist.externalAdDomainCount() },
@@ -142,6 +155,40 @@ object BlocklistUpdater {
         }
     }
 
+    private fun fetchSingleFeed(feed: ThreatFeed, perFeedCap: Int): Pair<Set<String>, String?> {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 25_000
+                setRequestProperty("User-Agent", "SentinelDroid-Android/12.0")
+                setRequestProperty("Accept-Encoding", "gzip")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                return emptySet<String>() to "${feed.name}: HTTP $code"
+            }
+            val rawStream = conn.inputStream
+            val isGzip = conn.contentEncoding?.contains("gzip", ignoreCase = true) == true
+            val stream = if (isGzip) GZIPInputStream(rawStream) else rawStream
+            val result = HashSet<String>(16384)
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null && result.size < perFeedCap) {
+                    val parsed = extractDomainFromLine(line ?: continue) ?: continue
+                    result.add(parsed)
+                }
+            }
+            result to null
+        } catch (e: Exception) {
+            emptySet<String>() to "${feed.name}: ${e.message ?: "lỗi mạng"}"
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     private fun downloadFeedsToFile(
         context: Context,
         feeds: List<ThreatFeed>,
@@ -155,33 +202,30 @@ object BlocklistUpdater {
         var succeededFeeds = 0
         val errors = mutableListOf<String>()
 
-        for (feed in feeds) {
-            if (collected.size >= maxEntries) break
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(feed.url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 10_000
-                    readTimeout = 25_000
-                    setRequestProperty("User-Agent", "SentinelDroid-Android/10.8")
-                }
-                if (conn.responseCode !in 200..299) {
-                    errors.add("${feed.name}: HTTP ${conn.responseCode}")
-                    continue
-                }
-                BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
-                    var line: String?
-                    while (reader.readLine().also { line = it } != null && collected.size < maxEntries) {
-                        val parsed = extractDomainFromLine(line ?: continue) ?: continue
-                        collected.add(parsed)
-                    }
-                }
-                succeededFeeds++
-            } catch (e: Exception) {
-                errors.add("${feed.name}: ${e.message ?: "lỗi mạng"}")
-            } finally {
-                conn?.disconnect()
+        val pool = Executors.newFixedThreadPool(minOf(3, feeds.size.coerceAtLeast(1)))
+        try {
+            val tasks = feeds.map { feed ->
+                Callable { fetchSingleFeed(feed, maxEntries) }
             }
+            val futures = pool.invokeAll(tasks)
+            for (future in futures) {
+                try {
+                    val (domains, err) = future.get()
+                    if (err != null) {
+                        errors.add(err)
+                    } else {
+                        succeededFeeds++
+                        for (d in domains) {
+                            if (collected.size >= maxEntries) break
+                            collected.add(d)
+                        }
+                    }
+                } catch (e: Exception) {
+                    errors.add(e.message ?: "lỗi tải song song")
+                }
+            }
+        } finally {
+            pool.shutdownNow()
         }
 
         if (collected.isEmpty()) {
@@ -216,7 +260,7 @@ object BlocklistUpdater {
             onInstalled(collected)
 
             val note = if (errors.isEmpty()) {
-                "Đã nạp ${collected.size} domain từ $succeededFeeds nguồn."
+                "Đã nạp ${collected.size} domain từ $succeededFeeds nguồn (GZIP song song)."
             } else {
                 "Đã nạp ${collected.size} domain ($succeededFeeds/${feeds.size} nguồn OK)."
             }
@@ -234,30 +278,25 @@ object BlocklistUpdater {
     internal fun extractDomainFromLine(raw: String): String? {
         var line = raw.trim().lowercase()
         if (line.isEmpty()) return null
-        // Skip comments, AdBlock metadata, and allowlist rules
         if (line.startsWith("#") || line.startsWith("!") || line.startsWith("[") || line.startsWith("@@")) {
             return null
         }
         line = line.substringBefore('#').trim()
         if (line.isEmpty()) return null
 
-        // AdGuard / ABP DNS rule format: ||example.com^ or ||example.com^$modifiers
         if (line.startsWith("||")) {
             val rule = line.removePrefix("||")
-            // Skip path/regex/wildcard-in-host rules to avoid false positives
             val caretIdx = rule.indexOf('^')
             if (caretIdx <= 0) return null
             val candidate = rule.substring(0, caretIdx).trim()
             if (candidate.contains('/') || candidate.contains('*') || candidate.contains('$')) return null
             line = candidate
         } else {
-            // Hosts file format: 0.0.0.0 example.com / 127.0.0.1 example.com
             if (line.startsWith("0.0.0.0 ") || line.startsWith("127.0.0.1 ") ||
                 line.startsWith("0.0.0.0\t") || line.startsWith("127.0.0.1\t")
             ) {
                 line = line.split(Regex("\\s+")).getOrNull(1)?.trim() ?: return null
             }
-            // Wildcard domain list format (e.g. OISD domainswild2): *.example.com
             if (line.startsWith("*.")) {
                 line = line.removePrefix("*.")
             }

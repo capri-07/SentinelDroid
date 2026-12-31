@@ -1,5 +1,6 @@
 package com.sentineldroid.security.vpn
 
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -17,7 +18,11 @@ data class ParsedDnsPacket(
 
 data class DnsAnswerMetadata(
     val cnameTargets: List<String> = emptyList(),
-    val hasPrivateOrLoopbackIp: Boolean = false
+    val resolvedIps: List<String> = emptyList(),
+    val hasPrivateOrLoopbackIp: Boolean = false,
+    val isUpstreamZeroBlocked: Boolean = false,
+    val dnssecAuthenticated: Boolean = false,
+    val rcode: Int = 0
 )
 
 object PacketUtils {
@@ -25,6 +30,7 @@ object PacketUtils {
     private const val DNS_PORT = 53
     private const val IPV6_HEADER_LEN = 40
     private const val MAX_COMPRESSION_JUMPS = 24
+    const val QTYPE_ANY = 255
 
     /**
      * Parses either an IPv4 or IPv6 UDP DNS query packet destined to port 53.
@@ -117,14 +123,17 @@ object PacketUtils {
 
     fun qtypeLabel(qtype: Int): String = when (qtype) {
         1 -> "A"
-        28 -> "AAAA"
+        2 -> "NS"
         5 -> "CNAME"
+        6 -> "SOA"
         12 -> "PTR"
         15 -> "MX"
         16 -> "TXT"
+        28 -> "AAAA"
         33 -> "SRV"
         64 -> "SVCB"
         65 -> "HTTPS"
+        255 -> "ANY"
         else -> if (qtype > 0) "T$qtype" else "DNS"
     }
 
@@ -176,10 +185,45 @@ object PacketUtils {
         if (resp.size >= 12) {
             resp[2] = 0x81.toByte()
             resp[3] = 0x83.toByte() // RA=1, RCODE=3 (NXDOMAIN)
-            resp[4] = 0; resp[5] = 1 // QDCOUNT = 1
-            resp[6] = 0; resp[7] = 0 // ANCOUNT = 0
-            resp[8] = 0; resp[9] = 0 // NSCOUNT = 0
-            resp[10] = 0; resp[11] = 0 // ARCOUNT = 0
+            resp[4] = 0; resp[5] = 1
+            resp[6] = 0; resp[7] = 0
+            resp[8] = 0; resp[9] = 0
+            resp[10] = 0; resp[11] = 0
+        }
+        return resp
+    }
+
+    /**
+     * Builds an immediate DNS SERVFAIL response (RCODE=2) used in DoH Strict Mode
+     * when all encrypted upstreams and stale cache are unavailable.
+     */
+    fun buildServFailResponse(query: ByteArray): ByteArray {
+        val qEnd = findFirstQuestionEnd(query)
+        val resp = if (qEnd > 12) query.copyOfRange(0, qEnd) else query.copyOf()
+        if (resp.size >= 12) {
+            resp[2] = 0x81.toByte()
+            resp[3] = 0x82.toByte() // RA=1, RCODE=2 (SERVFAIL)
+            resp[4] = 0; resp[5] = 1
+            resp[6] = 0; resp[7] = 0
+            resp[8] = 0; resp[9] = 0
+            resp[10] = 0; resp[11] = 0
+        }
+        return resp
+    }
+
+    /**
+     * Builds a clean DNS REFUSED response (RCODE=5) for blocked query types like ANY (255).
+     */
+    fun buildRefusedResponse(query: ByteArray): ByteArray {
+        val qEnd = findFirstQuestionEnd(query)
+        val resp = if (qEnd > 12) query.copyOfRange(0, qEnd) else query.copyOf()
+        if (resp.size >= 12) {
+            resp[2] = 0x81.toByte()
+            resp[3] = 0x85.toByte() // RA=1, RCODE=5 (REFUSED)
+            resp[4] = 0; resp[5] = 1
+            resp[6] = 0; resp[7] = 0
+            resp[8] = 0; resp[9] = 0
+            resp[10] = 0; resp[11] = 0
         }
         return resp
     }
@@ -193,10 +237,9 @@ object PacketUtils {
         if (qEnd <= 12) return buildNxDomainResponse(query)
 
         if (qtype != 1 && qtype != 28) {
-            // Clean NODATA (NOERROR with 0 answers) for HTTPS/SVCB/TXT queries
             val nodata = query.copyOfRange(0, qEnd)
             nodata[2] = 0x81.toByte()
-            nodata[3] = 0x80.toByte()
+            nodata[3] = 0x80.toByte() // NOERROR, 0 answers
             nodata[4] = 0; nodata[5] = 1
             nodata[6] = 0; nodata[7] = 0
             nodata[8] = 0; nodata[9] = 0
@@ -207,7 +250,6 @@ object PacketUtils {
         val rdataLen = if (qtype == 1) 4 else 16
         val buf = ByteBuffer.allocate(qEnd + 12 + rdataLen).order(ByteOrder.BIG_ENDIAN)
         buf.put(query, 0, qEnd)
-        // Header flags & counts
         buf.put(2, 0x81.toByte())
         buf.put(3, 0x80.toByte()) // NOERROR
         buf.putShort(4, 1.toShort()) // QDCOUNT = 1
@@ -215,9 +257,8 @@ object PacketUtils {
         buf.putShort(8, 0.toShort())
         buf.putShort(10, 0.toShort())
 
-        // Answer RR pointing to QNAME at offset 12 (0xC00C)
         buf.position(qEnd)
-        buf.putShort(0xC00C.toShort())
+        buf.putShort(0xC00C.toShort()) // Pointer to QNAME at offset 12
         buf.putShort(qtype.toShort())
         buf.putShort(1.toShort()) // CLASS IN
         buf.putInt(60) // TTL 60s
@@ -227,26 +268,41 @@ object PacketUtils {
     }
 
     /**
-     * Inspects DNS response Answer records to unmask CNAME cloaking and detect DNS Rebinding
-     * (public domains resolving to private/loopback/link-local IPs).
+     * Inspects DNS response Answer records to:
+     * 1. Unmask CNAME cloaking chains.
+     * 2. Detect true DNS Rebinding (private/loopback/link-local/CGNAT IPs) WITHOUT
+     *    false-positiving on upstream AdGuard/Cloudflare 0.0.0.0 or :: sinkhole blocks.
+     * 3. Extract DNSSEC Authenticated Data (AD) flag and resolved IPv4/IPv6 addresses.
      */
     fun extractAnswerMetadata(response: ByteArray): DnsAnswerMetadata {
         if (response.size < 12) return DnsAnswerMetadata()
+        val flagsLo = response[3].toInt() and 0xFF
+        val dnssecAd = (flagsLo and 0x20) != 0
+        val rcode = flagsLo and 0x0F
         val qdCount = readU16(response, 4)
         val anCount = readU16(response, 6)
-        if (anCount <= 0) return DnsAnswerMetadata()
+        if (anCount <= 0) {
+            return DnsAnswerMetadata(dnssecAuthenticated = dnssecAd, rcode = rcode)
+        }
 
         var offset = 12
         for (i in 0 until minOf(qdCount, 8)) {
-            val next = skipDnsName(response, offset) ?: return DnsAnswerMetadata()
+            val next = skipDnsName(response, offset) ?: return DnsAnswerMetadata(
+                dnssecAuthenticated = dnssecAd,
+                rcode = rcode
+            )
             offset = next + 4
-            if (offset > response.size) return DnsAnswerMetadata()
+            if (offset > response.size) {
+                return DnsAnswerMetadata(dnssecAuthenticated = dnssecAd, rcode = rcode)
+            }
         }
 
         val cnames = mutableListOf<String>()
+        val ips = mutableListOf<String>()
         var hasPrivateIp = false
+        var hasUnspecifiedZeroIp = false
 
-        for (i in 0 until minOf(anCount, 20)) {
+        for (i in 0 until minOf(anCount, 24)) {
             val next = skipDnsName(response, offset) ?: break
             offset = next
             if (offset + 10 > response.size) break
@@ -258,31 +314,55 @@ object PacketUtils {
             when (rrType) {
                 5 -> { // CNAME
                     decodeDnsName(response, rdataOffset)?.let { target ->
-                        if (target.isNotEmpty()) cnames.add(target)
+                        if (target.isNotEmpty() && cnames.size < 8) cnames.add(target)
                     }
                 }
                 1 -> { // A (IPv4)
-                    if (rdLen == 4 && isPrivateOrBogonIpv4(response, rdataOffset)) {
-                        hasPrivateIp = true
+                    if (rdLen == 4) {
+                        val b0 = response[rdataOffset].toInt() and 0xFF
+                        val b1 = response[rdataOffset + 1].toInt() and 0xFF
+                        val b2 = response[rdataOffset + 2].toInt() and 0xFF
+                        val b3 = response[rdataOffset + 3].toInt() and 0xFF
+                        if (ips.size < 4) ips.add("$b0.$b1.$b2.$b3")
+                        if (b0 == 0 && b1 == 0 && b2 == 0 && b3 == 0) {
+                            hasUnspecifiedZeroIp = true
+                        } else if (isPrivateOrRebindIpv4(b0, b1)) {
+                            hasPrivateIp = true
+                        }
                     }
                 }
                 28 -> { // AAAA (IPv6)
-                    if (rdLen == 16 && isPrivateOrBogonIpv6(response, rdataOffset)) {
-                        hasPrivateIp = true
+                    if (rdLen == 16) {
+                        if (ips.size < 4) {
+                            try {
+                                val addrBytes = response.copyOfRange(rdataOffset, rdataOffset + 16)
+                                ips.add(InetAddress.getByAddress(addrBytes).hostAddress ?: "::")
+                            } catch (_: Exception) {
+                            }
+                        }
+                        if (isAllZeroIpv6(response, rdataOffset)) {
+                            hasUnspecifiedZeroIp = true
+                        } else if (isPrivateOrRebindIpv6(response, rdataOffset)) {
+                            hasPrivateIp = true
+                        }
                     }
                 }
             }
             offset = rdataOffset + rdLen
         }
 
-        return DnsAnswerMetadata(cnameTargets = cnames, hasPrivateOrLoopbackIp = hasPrivateIp)
+        return DnsAnswerMetadata(
+            cnameTargets = cnames,
+            resolvedIps = ips,
+            hasPrivateOrLoopbackIp = hasPrivateIp,
+            isUpstreamZeroBlocked = hasUnspecifiedZeroIp && !hasPrivateIp,
+            dnssecAuthenticated = dnssecAd,
+            rcode = rcode
+        )
     }
 
-    private fun isPrivateOrBogonIpv4(buf: ByteArray, off: Int): Boolean {
-        val b0 = buf[off].toInt() and 0xFF
-        val b1 = buf[off + 1].toInt() and 0xFF
-        return b0 == 0 ||
-            b0 == 10 ||
+    private fun isPrivateOrRebindIpv4(b0: Int, b1: Int): Boolean {
+        return b0 == 10 ||
             b0 == 127 ||
             (b0 == 172 && b1 in 16..31) ||
             (b0 == 192 && b1 == 168) ||
@@ -290,13 +370,20 @@ object PacketUtils {
             (b0 == 100 && b1 in 64..127)
     }
 
-    private fun isPrivateOrBogonIpv6(buf: ByteArray, off: Int): Boolean {
+    private fun isAllZeroIpv6(buf: ByteArray, off: Int): Boolean {
+        for (i in 0 until 16) {
+            if (buf[off + i].toInt() != 0) return false
+        }
+        return true
+    }
+
+    private fun isPrivateOrRebindIpv6(buf: ByteArray, off: Int): Boolean {
         val b0 = buf[off].toInt() and 0xFF
         val b1 = buf[off + 1].toInt() and 0xFF
         // Unique Local fc00::/7 or Link-Local fe80::/10
         if ((b0 and 0xFE) == 0xFC) return true
         if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true
-        // All-zeros prefix: ::, ::1, or ::ffff:a.b.c.d
+        // All-zeros first 10 bytes: ::1 loopback or ::ffff:a.b.c.d IPv4-mapped
         var first10Zero = true
         for (i in 0 until 10) {
             if (buf[off + i].toInt() != 0) {
@@ -308,15 +395,17 @@ object PacketUtils {
             val b10 = buf[off + 10].toInt() and 0xFF
             val b11 = buf[off + 11].toInt() and 0xFF
             if (b10 == 0xFF && b11 == 0xFF) {
-                return isPrivateOrBogonIpv4(buf, off + 12)
+                val v4b0 = buf[off + 12].toInt() and 0xFF
+                val v4b1 = buf[off + 13].toInt() and 0xFF
+                return isPrivateOrRebindIpv4(v4b0, v4b1)
             }
             if (b10 == 0 && b11 == 0 &&
                 buf[off + 12].toInt() == 0 &&
                 buf[off + 13].toInt() == 0 &&
                 buf[off + 14].toInt() == 0 &&
-                (buf[off + 15].toInt() and 0xFF) <= 1
+                (buf[off + 15].toInt() and 0xFF) == 1
             ) {
-                return true
+                return true // ::1 loopback
             }
         }
         return false
@@ -413,17 +502,17 @@ object PacketUtils {
         val totalLen = IPV6_HEADER_LEN + udpLen
 
         val buf = ByteBuffer.allocate(totalLen).order(ByteOrder.BIG_ENDIAN)
-        buf.putInt(0x60000000) // Version 6, Traffic Class 0, Flow Label 0
+        buf.putInt(0x60000000)
         buf.putShort(udpLen.toShort())
-        buf.put(PROTO_UDP.toByte()) // Next Header = UDP (17)
-        buf.put(64.toByte()) // Hop Limit
-        buf.put(req.dstIp) // Swapped source (16 bytes)
-        buf.put(req.srcIp) // Swapped destination (16 bytes)
+        buf.put(PROTO_UDP.toByte())
+        buf.put(64.toByte())
+        buf.put(req.dstIp)
+        buf.put(req.srcIp)
 
         buf.putShort(req.dstPort.toShort())
         buf.putShort(req.srcPort.toShort())
         buf.putShort(udpLen.toShort())
-        buf.putShort(0.toShort()) // Checksum placeholder at bytes 46..47
+        buf.putShort(0.toShort())
         buf.put(dnsResponse)
 
         val arr = buf.array()

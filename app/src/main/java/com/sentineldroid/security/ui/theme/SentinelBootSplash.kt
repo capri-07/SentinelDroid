@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
@@ -40,16 +40,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * Animated cybersecurity diagnostic boot splash played once on cold app launch.
- * Pure Jetpack Compose Canvas + LiquidGlassBackdrop (zero extra dependencies).
+ * Optical Liquid Glass 3.0 boot splash played once on cold app launch (~1.1s).
  */
 @Composable
 fun SentinelBootSplash(
@@ -58,18 +59,18 @@ fun SentinelBootSplash(
 ) {
     val stages = remember {
         listOf(
-            "[INIT] Khởi động nhân VPN Dual-Stack & DoH...",
-            "[INIT] Nạp Threat Feed, AdBlock & SNTL Bloom DB...",
-            "[INIT] Kết nối AI Security Agent 2.0...",
-            "[READY] Hệ thống Liquid Glass v11.0 sẵn sàng."
+            "[INIT] Nhân VPN Dual-Stack, Keep-Alive DoH & DNSSEC...",
+            "[INIT] Nạp Threat Feed, Granular AdBlock & Bloom O(k)...",
+            "[INIT] Khởi chạy AI Security Agent 3.0 (MITRE v15)...",
+            "[READY] Liquid Glass 3.0 v12.0 sẵn sàng bảo vệ."
         )
     }
     var stageIdx by remember { mutableIntStateOf(0) }
-    var targetProgress by remember { mutableStateOf(0.08f) }
+    var targetProgress by remember { mutableStateOf(0.10f) }
 
     val progress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
         label = "boot_progress"
     )
 
@@ -78,7 +79,7 @@ fun SentinelBootSplash(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            animation = tween(durationMillis = 2100, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "outer_ring"
@@ -87,16 +88,16 @@ fun SentinelBootSplash(
         initialValue = 360f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "inner_ring"
     )
     val shieldPulse by infinite.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.06f,
+        initialValue = 0.92f,
+        targetValue = 1.07f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 860, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "shield_pulse"
@@ -105,28 +106,28 @@ fun SentinelBootSplash(
     LaunchedEffect(visible) {
         if (!visible) return@LaunchedEffect
         stageIdx = 0
-        targetProgress = 0.28f
-        delay(320)
+        targetProgress = 0.30f
+        delay(240)
         stageIdx = 1
-        targetProgress = 0.60f
-        delay(340)
+        targetProgress = 0.62f
+        delay(260)
         stageIdx = 2
-        targetProgress = 0.88f
-        delay(340)
+        targetProgress = 0.90f
+        delay(260)
         stageIdx = 3
         targetProgress = 1.0f
-        delay(360)
+        delay(280)
         onFinished()
     }
 
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(animationSpec = tween(320)) + scaleOut(
-            targetScale = 1.06f,
-            animationSpec = tween(320, easing = FastOutSlowInEasing)
+        exit = fadeOut(animationSpec = tween(280)) + scaleOut(
+            targetScale = 1.05f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing)
         )
     ) {
-        LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        LiquidGlassBackdrop(modifier = Modifier.fillMaxSize(), armed = true) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -135,10 +136,17 @@ fun SentinelBootSplash(
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    modifier = Modifier.size(132.dp),
+                    modifier = Modifier
+                        .size(140.dp)
+                        .liquidGlassSurface(
+                            shape = RoundedCornerShape(70.dp),
+                            accentTint = SentinelColors.SignalEmerald,
+                            topAlpha = 0.22f,
+                            strongRim = true
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
                         val outerStroke = 3.dp.toPx()
                         val innerStroke = 2.dp.toPx()
                         val insetOuter = outerStroke * 2
@@ -150,51 +158,39 @@ fun SentinelBootSplash(
                             center = center,
                             style = Stroke(width = 1.dp.toPx())
                         )
-
                         drawArc(
                             color = SentinelColors.SignalEmerald,
                             startAngle = outerAngle,
-                            sweepAngle = 110f,
+                            sweepAngle = 115f,
                             useCenter = false,
                             topLeft = Offset(insetOuter, insetOuter),
                             size = Size(size.width - insetOuter * 2, size.height - insetOuter * 2),
                             style = Stroke(width = outerStroke, cap = StrokeCap.Round)
                         )
-
                         drawArc(
-                            color = SentinelColors.SignalBlue,
+                            color = SentinelColors.SignalCyan,
                             startAngle = innerAngle,
-                            sweepAngle = 90f,
+                            sweepAngle = 145f,
                             useCenter = false,
                             topLeft = Offset(insetInner, insetInner),
                             size = Size(size.width - insetInner * 2, size.height - insetInner * 2),
                             style = Stroke(width = innerStroke, cap = StrokeCap.Round)
                         )
                     }
-
-                    Box(
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = SentinelColors.SignalEmerald,
                         modifier = Modifier
-                            .size((64f * shieldPulse).dp)
-                            .liquidGlassSurface(
-                                shape = MaterialTheme.shapes.large,
-                                accentTint = SentinelColors.SignalEmerald,
-                                topAlpha = 0.22f,
-                                bottomAlpha = 0.08f,
-                                strongRim = true
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = "SentinelDroid",
-                            tint = SentinelColors.SignalEmerald,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
+                            .size(46.dp)
+                            .graphicsLayer {
+                                scaleX = shieldPulse
+                                scaleY = shieldPulse
+                            }
+                    )
                 }
 
                 Spacer(Modifier.height(SentinelSpacing.xl))
-
                 Text(
                     text = "SENTINELDROID",
                     style = MaterialTheme.typography.titleLarge,
@@ -202,33 +198,44 @@ fun SentinelBootSplash(
                     fontFamily = FontFamily.Monospace,
                     color = SentinelColors.TextPrimary
                 )
+                Spacer(Modifier.height(6.dp))
+                LiquidGlassPill(
+                    text = "LIQUID GLASS 3.0 • v12.0",
+                    color = SentinelColors.SignalCyan
+                )
+                Spacer(Modifier.height(SentinelSpacing.xl))
 
-                Spacer(Modifier.height(SentinelSpacing.xs))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(SentinelColors.GlassRimSoft)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        SentinelColors.SignalEmerald,
+                                        SentinelColors.SignalCyan,
+                                        SentinelColors.SignalViolet
+                                    )
+                                )
+                            )
+                    )
+                }
 
+                Spacer(Modifier.height(SentinelSpacing.md))
                 Text(
                     text = stages[stageIdx],
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = FontFamily.Monospace,
-                    color = if (stageIdx == 3) SentinelColors.SignalEmerald else SentinelColors.TextSecondary
+                    color = SentinelColors.TextSecondary
                 )
-
-                Spacer(Modifier.height(SentinelSpacing.lg))
-
-                Box(
-                    modifier = Modifier
-                        .width(220.dp)
-                        .height(4.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(SentinelColors.SurfaceElevated)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(4.dp)
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .background(SentinelColors.SignalEmerald)
-                    )
-                }
             }
         }
     }

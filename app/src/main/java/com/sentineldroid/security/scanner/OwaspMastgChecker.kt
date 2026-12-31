@@ -1,8 +1,8 @@
 package com.sentineldroid.security.scanner
 
 /**
- * Maps static APK permissions, raw IOC needles, manifest traits, and packer indicators
- * to OWASP MASTG v2.0.0 / MASWE weakness categories.
+ * Maps static APK permissions, raw IOC needles, manifest traits, certificates,
+ * embedded domains, and packer indicators to OWASP MASTG v2.0.0 / MASWE weakness categories.
  */
 object OwaspMastgChecker {
     fun evaluate(
@@ -12,7 +12,10 @@ object OwaspMastgChecker {
         suspiciousEntries: List<String>,
         matchedNeedles: List<String> = emptyList(),
         manifestFlags: List<String> = emptyList(),
-        packerDetected: String? = null
+        packerDetected: String? = null,
+        flaggedDomains: List<Pair<String, String>> = emptyList(),
+        isDebugCert: Boolean = false,
+        isJanusVulnerable: Boolean = false
     ): List<String> {
         val findings = mutableListOf<String>()
         val permsText = declaredPermissions.joinToString(" ")
@@ -46,56 +49,71 @@ object OwaspMastgChecker {
         }
 
         // 4. Clipboard & Crypto Wallet Clipper
-        if (hasAny("getPrimaryClip", "setPrimaryClip", "mnemonic", "clipboard")) {
+        if (hasAny("getPrimaryClip", "setPrimaryClip", "mnemonic", "eth_sendTransaction", "clipboard")) {
             findings.add("[MASWE-0052] Clipboard / Wallet Clipper Risk: đọc hoặc tráo địa chỉ ví / cụm từ khôi phục.")
         }
 
-        // 5. Network Traffic / C2 Exposure & Cleartext
+        // 5. Network Traffic / C2 Exposure, Flagged Domains & Cleartext
         if (hasAny(
-                "ngrok.io", "ngrok-free.app", "trycloudflare.com", "workers.dev",
-                "api.telegram.org/bot", "discord.com/api/webhooks", "discordapp.com/api/webhooks",
-                "webhook.site", "pipedream.net", "pastebin.com/raw", "paste.ee", "onion.ws", ".onion"
-            )
+                "ngrok.io", "ngrok-free.app", "trycloudflare.com", "serveo.net", "loca.lt", "bore.pub",
+                "workers.dev", "api.telegram.org/bot", "discord.com/api/webhooks", "discordapp.com/api/webhooks",
+                "hooks.slack.com/services", "webhook.site", "pipedream.net", "pastebin.com/raw", "paste.ee", "onion.ws", ".onion"
+            ) || flaggedDomains.isNotEmpty()
         ) {
-            findings.add("[MASWE-0050] Suspicious C2 / Exfil Channel: tham chiếu kênh điều khiển hoặc tuồn dữ liệu bên thứ ba.")
+            val domNote = if (flaggedDomains.isNotEmpty()) " (${flaggedDomains.size} tên miền bị gắn cờ)" else ""
+            findings.add("[MASWE-0050] Suspicious C2 / Exfil Channel: tham chiếu kênh điều khiển hoặc tuồn dữ liệu bên thứ ba$domNote.")
         }
 
         if (hasAny("cleartexttraffic")) {
             findings.add("[MASWE-0047] Cleartext Traffic Permitted: cho phép truyền HTTP không mã hóa dễ bị MITM.")
         }
 
-        // 6. High entropy packing & Anti-Analysis
-        if (entropy > 7.65 || packerDetected != null || hasAny("frida-server", "TracerPid", "ro.kernel.qemu")) {
+        // 6. TLS / Certificate Pinning Bypass
+        if (hasAny("ALLOW_ALL_HOSTNAME_VERIFIER", "TrustAllCerts", "onReceivedSslError")) {
+            findings.add("[MASWE-0058] Insecure TLS Verification: dấu hiệu bỏ qua kiểm tra chứng chỉ HTTPS (dễ bị nghe lén MITM).")
+        }
+
+        // 7. Insecure WebView JS Bridge
+        if (hasAny("addJavascriptInterface")) {
+            findings.add("[MASWE-0065] Insecure WebView Bridge: mở cầu nối JavaScript-Native dễ bị khai thác RCE nếu tải trang không tin cậy.")
+        }
+
+        // 8. High entropy packing & Anti-Analysis
+        if (entropy > 7.65 || packerDetected != null || hasAny("frida-server", "XposedBridge", "TracerPid", "ro.kernel.qemu")) {
             val detail = packerDetected ?: "Entropy ${"%.2f".format(entropy)}"
             findings.add("[MASWE-0098] Packer / Anti-Analysis Evasion: phát hiện che giấu mã hoặc chống phân tích ($detail).")
         }
 
-        // 7. Surveillance combo (Overlay + SMS / MediaProjection / Audio)
+        // 9. Surveillance combo (Overlay + SMS / MediaProjection / Audio / HVNC)
         val hasOverlay = permsText.contains("SYSTEM_ALERT_WINDOW") || hasAny("TYPE_APPLICATION_OVERLAY")
         val hasSms = permsText.contains("SMS") || hasAny("sendTextMessage", "content://sms")
-        val hasCapture = hasAny("MediaProjection", "AudioRecord")
+        val hasCapture = hasAny("MediaProjection", "VirtualDisplay", "AudioRecord")
         if (hasOverlay && (hasSms || hasCapture)) {
-            findings.add("[MASWE-0067] Banking Trojan Overlay Combo: kết hợp cửa sổ vẽ đè với chặn SMS hoặc ghi màn hình.")
+            findings.add("[MASWE-0067] Banking Trojan Overlay Combo: kết hợp cửa sổ vẽ đè với chặn SMS hoặc quay màn hình.")
         }
 
-        // 8. Root / Privilege Escalation & Shell Execution
+        // 10. Root / Privilege Escalation & Shell Execution
         if (hasAny("su -c", "/system/bin/su", "magisk", "chmod 777", "Runtime.getRuntime", "ProcessBuilder")) {
             findings.add("[MASWE-0082] Privilege Escalation / Shell Exec: gọi tiến trình hệ thống hoặc tìm quyền root.")
         }
 
-        // 9. Spyware Telemetry / Keylogging
-        if (hasAny("keylogger", "getDeviceId", "getLine1Number", "getSubscriberId", "getLastKnownLocation")) {
-            findings.add("[MASWE-0001] Sensitive PII Harvesting: thu thập IMEI, IMSI, số điện thoại, GPS hoặc ghi phím.")
+        // 11. Spyware / SpyLoan Telemetry & Keylogging
+        if (hasAny("keylogger", "getDeviceId", "getLine1Number", "getSubscriberId", "content://call_log", "getLastKnownLocation")) {
+            findings.add("[MASWE-0001] Sensitive PII Harvesting: thu thập IMEI, IMSI, lịch sử cuộc gọi, GPS hoặc ghi phím.")
         }
 
-        // 10. Debuggable / Unsigned Manifest Weakness
-        if (hasAny("debuggable=true", "thiếu v2/v3", "không tìm thấy khối chữ ký")) {
-            findings.add("[MASWE-0088] Weak App Integrity / Debuggable Build: dễ bị chèn mã hoặc khai thác Janus/debug.")
+        // 12. Weak App Integrity / Debug Cert / Janus CVE-2017-13156
+        if (isDebugCert || isJanusVulnerable || hasAny("debuggable=true", "thiếu v2/v3", "không tìm thấy khối chữ ký")) {
+            val extra = buildList {
+                if (isDebugCert) add("Android Debug Cert")
+                if (isJanusVulnerable) add("Janus CVE-2017-13156")
+            }.joinToString(", ").ifEmpty { "Debuggable/Unsigned" }
+            findings.add("[MASWE-0088] Weak App Integrity ($extra): dễ bị chèn mã độc hoặc giả mạo bản phát hành.")
         }
 
-        // 11. Device Admin & Icon Hiding Persistence
-        if (permsText.contains("BIND_DEVICE_ADMIN") || hasAny("DeviceAdminReceiver", "setComponentEnabledSetting")) {
-            findings.add("[MASWE-0075] Persistence / Stealth Abuse: nguy cơ ẩn icon hoặc khóa quyền gỡ cài đặt.")
+        // 13. Device Admin, Ransomware Lock & Icon Hiding Persistence
+        if (permsText.contains("BIND_DEVICE_ADMIN") || hasAny("DeviceAdminReceiver", "setComponentEnabledSetting", "lockNow", "resetPassword")) {
+            findings.add("[MASWE-0075] Persistence / Stealth Abuse: nguy cơ ẩn icon, khóa màn hình hoặc chặn gỡ cài đặt.")
         }
 
         return findings
